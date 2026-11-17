@@ -37,18 +37,25 @@ class PreferenceManager @Inject constructor(
         editor.apply()
     }
 
-    /**
-     * 获取高德地图 Key 的 Flow
-     */
-    val amapKeyFlow: Flow<String?> = callbackFlow {
+    private inline fun <T> preferenceFlow(
+        targetKey: String,
+        crossinline reader: (SharedPreferences) -> T
+    ): Flow<T> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
-            if (key == KEY_AMAP_KEY) {
-                trySend(sharedPreferences.getString(KEY_AMAP_KEY, null))
+            if (key == targetKey) {
+                trySend(reader(sharedPreferences))
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        trySend(prefs.getString(KEY_AMAP_KEY, null))
+        trySend(reader(prefs))
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    /**
+     * 获取高德地图 Key 的 Flow
+     */
+    val amapKeyFlow: Flow<String?> = preferenceFlow(KEY_AMAP_KEY) { sharedPrefs ->
+        sharedPrefs.getString(KEY_AMAP_KEY, null)
     }
 
     companion object {
@@ -276,6 +283,8 @@ class PreferenceManager @Inject constructor(
     // ========== AI 智能助手 (Agent) ==========
     
     private val KEY_ENABLE_AI_AGENT = "enable_ai_agent"
+    private val KEY_ENABLE_AI_AUTO_SUBTASKS = "enable_ai_auto_subtasks"
+    private val KEY_ENABLE_AI_AUTO_REMINDERS = "enable_ai_auto_reminders"
     
     fun isAiAgentEnabled(): Boolean {
         return prefs.getBoolean(KEY_ENABLE_AI_AGENT, false)
@@ -283,6 +292,24 @@ class PreferenceManager @Inject constructor(
     
     fun setAiAgentEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ENABLE_AI_AGENT, enabled).apply()
+    }
+
+    /** 是否在 AI 识别任务时自动拆解子任务（默认关闭，开启后生效） */
+    fun isAiAutoSubTasksEnabled(): Boolean {
+        return prefs.getBoolean(KEY_ENABLE_AI_AUTO_SUBTASKS, false)
+    }
+
+    fun setAiAutoSubTasksEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_AI_AUTO_SUBTASKS, enabled).apply()
+    }
+
+    /** 是否在 AI 识别任务时自动配置提醒（包含语义识别提醒与出行出发提醒） */
+    fun isAiAutoRemindersEnabled(): Boolean {
+        return prefs.getBoolean(KEY_ENABLE_AI_AUTO_REMINDERS, true)
+    }
+
+    fun setAiAutoRemindersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_AI_AUTO_REMINDERS, enabled).apply()
     }
 
     // ========== 语音识别配置 ==========

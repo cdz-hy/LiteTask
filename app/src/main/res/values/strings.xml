@@ -217,6 +217,10 @@
     <string name="ai_config">AI 配置</string>
     <string name="enable_ai_agent">开启智能助手深度处理 (Agent)</string>
     <string name="enable_ai_agent_desc">让助手帮您查旧任务、看当前位置并自动搜周边地点（更聪明但更耗流量与额度）</string>
+    <string name="enable_ai_auto_subtasks">识别任务时自动拆解子任务</string>
+    <string name="enable_ai_auto_subtasks_desc">开启后，AI 识别复杂待办时将自动拆解执行步骤并在确认页展示</string>
+    <string name="enable_ai_auto_reminders">识别任务时自动配置提醒</string>
+    <string name="enable_ai_auto_reminders_desc">开启后，将根据语义（如提前半小时）及路线耗时自动预选提醒</string>
     <string name="verifying_connection">正在验证连通性...</string>
     <string name="key_stored_locally">Key 仅存储在本地</string>
     
