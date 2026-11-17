@@ -478,6 +478,33 @@ class TaskRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    /**
+     * 原子/顺序写入新任务及其完整关联包（提醒 + 子任务 + 扩展组件），并在最后触发一次日历同步。
+     */
+    suspend fun insertTaskWithFullBundle(
+        task: Task,
+        reminders: List<Reminder> = emptyList(),
+        subTasks: List<String> = emptyList(),
+        components: List<TaskComponent> = emptyList(),
+        syncToCalendar: Boolean = true
+    ): Long {
+        val taskId = insertTaskWithReminders(
+            task = task,
+            reminders = reminders,
+            syncToCalendar = false
+        )
+        if (subTasks.isNotEmpty()) {
+            taskDao.insertSubTasksBatch(taskId, subTasks, replaceUncompleted = false)
+        }
+        if (components.isNotEmpty()) {
+            syncTaskComponents(taskId, components, syncCalendar = false)
+        }
+        if (syncToCalendar) {
+            triggerCalendarAutoSync(taskId)
+        }
+        return taskId
+    }
     
     /**
      * 删除任务（同时取消相关闹钟）

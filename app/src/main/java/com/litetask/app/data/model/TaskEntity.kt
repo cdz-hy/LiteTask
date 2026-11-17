@@ -122,6 +122,12 @@ data class Task(
     var parsedDestination: String? = null
 
     @androidx.room.Ignore
+    var parsedTravelMode: String? = null
+
+    @androidx.room.Ignore
+    var parsedRouteSpec: AMapRouteData? = null
+
+    @androidx.room.Ignore
     var parsedLinks: List<LinkBookmarkData> = emptyList()
 
     @androidx.room.Ignore
@@ -129,4 +135,10 @@ data class Task(
 
     @androidx.room.Ignore
     var parsedRecurrence: RecurrenceRuleData? = null
+
+    @androidx.room.Ignore
+    var parsedSubTasks: List<String> = emptyList()
+
+    @androidx.room.Ignore
+    var parsedReminders: List<ReminderConfig> = emptyList()
 }
