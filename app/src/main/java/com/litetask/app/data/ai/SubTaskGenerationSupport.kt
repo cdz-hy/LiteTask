@@ -297,7 +297,7 @@ $userInstruction$refinementSection
         }.trim()
     }
 
-    private fun extractJsonArrayItems(text: String): List<String>? {
+    internal fun extractJsonArrayItems(text: String): List<String>? {
         val firstBracket = text.indexOf('[')
         val lastBracket = text.lastIndexOf(']')
         if (firstBracket < 0 || lastBracket <= firstBracket) return null
@@ -335,7 +335,7 @@ $userInstruction$refinementSection
             .map { line -> line.removeSuffix(",").trim() }
     }
 
-    private fun cleanSingleStepText(raw: String): String? {
+    internal fun cleanSingleStepText(raw: String): String? {
         var text = raw.trim()
         if (text.isEmpty()) return null
         text = stripEnclosingQuotes(text)
@@ -362,7 +362,7 @@ $userInstruction$refinementSection
         return s
     }
 
-    private fun normalizeForDedup(input: String): String {
+    internal fun normalizeForDedup(input: String): String {
         return input
             .lowercase(Locale.ROOT)
             .replace(PUNCTUATION_AND_SPACE_REGEX, "")
