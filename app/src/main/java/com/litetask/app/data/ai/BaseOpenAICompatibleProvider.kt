@@ -2,7 +2,6 @@ package com.litetask.app.data.ai
 
 import com.litetask.app.data.model.Category
 import com.litetask.app.data.model.Task
-import com.litetask.app.data.model.TaskType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,7 +40,8 @@ abstract class BaseOpenAICompatibleProvider : AIProvider {
         model: String,
         text: String,
         categories: List<Category>,
-        imageBases64: List<String>?
+        imageBases64: List<String>?,
+        options: AiTaskParseOptions
     ): Result<List<Task>> = withContext(Dispatchers.IO) {
         try {
             val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
@@ -72,19 +72,12 @@ abstract class BaseOpenAICompatibleProvider : AIProvider {
    - 若用户输入简短，合理推断任务的目的或上下文
    - 禁止生成空洞模板化内容，每个描述必须与该任务直接相关
    - 长度控制在 10-50 字
-5. **子任务逻辑**:
-   - 仅对需要拆解的复杂任务生成子任务
-   - 简单任务（如"买菜"、"开会"等）不需要子任务
-   - 子任务必须与主任务紧密相关，具体可执行
-6. **目的地识别**:
-   - 若用户提及明确地点（如“去万达”、“到图书馆”），提取地名放入 `destination` 字段。
-   - 若无明确地点，该字段省略或为空字符串。
-7. **附件卡片抽取 (可选)**:
-${AiTaskComponentParser.PROMPT_COMPONENT_RULES}
+5. **目的地与扩展组件抽取 (按需)**:
+${AiTaskComponentParser.buildComponentRulesPrompt(options)}
 
 # Output
 仅返回纯 JSON 数组，无 Markdown。
-[{"title":"精炼标题<20字","startTime":"yyyy-MM-dd HH:mm","endTime":"yyyy-MM-dd HH:mm","type":"分类名称","description":"基于输入的真实任务描述","destination":"明确的地点名称(可选)",${AiTaskComponentParser.PROMPT_JSON_FIELDS}}]
+[{"title":"精炼标题<20字","startTime":"yyyy-MM-dd HH:mm","endTime":"yyyy-MM-dd HH:mm","type":"分类名称","description":"基于输入的真实任务描述","destination":"明确的地点名称或对象(可选)",${AiTaskComponentParser.buildJsonFieldsExample(options)}}]
             """.trimIndent()
 
             val requestBody = JSONObject().apply {
@@ -104,8 +97,12 @@ ${AiTaskComponentParser.PROMPT_COMPONENT_RULES}
             val jsonResponse = executeChatPost(apiKey, requestBody)
                 .getOrElse { return@withContext Result.failure(it) }
             val content = extractAssistantContent(jsonResponse)
-            val tasks = parseJsonToTasks(content, text, categories)
-            Result.success(tasks)
+            AiTaskComponentParser.parseTaskArrayFromAiOutput(
+                rawContent = content,
+                originalText = text,
+                categories = categories,
+                options = options
+            )
         } catch (e: org.json.JSONException) {
             Result.failure(Exception("JSON 解析失败: ${e.message}", e))
         } catch (e: java.net.UnknownHostException) {
@@ -324,69 +321,6 @@ ${AiTaskComponentParser.PROMPT_COMPONENT_RULES}
             .getJSONObject("message")
         if (message.isNull("content")) return ""
         return message.optString("content", "")
-    }
-
-    private fun parseJsonToTasks(
-        jsonString: String,
-        originalVoiceText: String,
-        categories: List<Category>
-    ): List<Task> {
-        val tasks = mutableListOf<Task>()
-        try {
-            val cleanJson = stripCodeFences(jsonString)
-            val jsonArray = JSONArray(cleanJson)
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val title = obj.getString("title")
-                val startStr = obj.getString("startTime")
-                val endStr = obj.getString("endTime")
-                val typeStr = obj.optString("type", "WORK")
-                val description = obj.optString("description", "")
-                val destination = obj.optString("destination", "").takeIf { it.isNotBlank() }
-
-                val startTime = dateFormat.parse(startStr)?.time ?: System.currentTimeMillis()
-                val endTime = dateFormat.parse(endStr)?.time ?: (startTime + 3600000)
-
-                val matchedCategory = categories.find {
-                    it.name.equals(typeStr, ignoreCase = true)
-                } ?: categories.firstOrNull { it.isDefault }
-
-                val categoryId = matchedCategory?.id ?: 1L
-                val legacyType = when (typeStr.uppercase()) {
-                    "WORK", "工作" -> TaskType.WORK
-                    "LIFE", "生活" -> TaskType.LIFE
-                    "STUDY", "学习" -> TaskType.STUDY
-                    "URGENT", "紧急" -> TaskType.URGENT
-                    else -> TaskType.WORK
-                }
-
-                val task = Task(
-                    title = title,
-                    description = description.takeIf { it.isNotBlank() } ?: "",
-                    startTime = startTime,
-                    deadline = endTime,
-                    type = legacyType,
-                    categoryId = categoryId,
-                    originalVoiceText = originalVoiceText
-                )
-                task.parsedDestination = destination
-                AiTaskComponentParser.applyParsedExtras(task, obj.toString())
-                tasks.add(task)
-            }
-        } catch (e: org.json.JSONException) {
-            throw Exception("AI 返回格式错误，请重试: ${e.message}", e)
-        } catch (e: Exception) {
-            throw Exception("任务解析失败: ${e.message}", e)
-        }
-        return tasks
-    }
-
-    private fun stripCodeFences(raw: String): String {
-        return raw.replace("```json", "")
-            .replace("```", "")
-            .trim()
     }
 
     private fun mapHttpError(code: Int): Exception {
