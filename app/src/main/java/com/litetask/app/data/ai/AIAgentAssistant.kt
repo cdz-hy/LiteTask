@@ -1,9 +1,10 @@
 package com.litetask.app.data.ai
 
+import com.litetask.app.data.model.AMapRouteSupport
 import com.litetask.app.data.model.Category
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskComponentRegistry
-import com.litetask.app.data.model.TaskType
+import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.data.model.toTaskComponentsSafe
 import com.litetask.app.data.repository.TaskRepositoryImpl
 import org.json.JSONArray
@@ -19,7 +20,8 @@ class AIAgentAssistant @Inject constructor(
     private val categoryRepository: com.litetask.app.data.repository.CategoryRepository,
     private val locationProvider: com.litetask.app.util.LocationProvider,
     private val aMapRepository: com.litetask.app.data.repository.AMapRepository,
-    private val preferenceManager: com.litetask.app.data.local.PreferenceManager
+    private val preferenceManager: com.litetask.app.data.local.PreferenceManager,
+    private val userLocationDao: com.litetask.app.data.local.UserLocationDao
 ) {
     fun getToolsSchema(): JSONArray {
         val tools = JSONArray()
@@ -110,20 +112,64 @@ class AIAgentAssistant @Inject constructor(
             put("type", "function")
             put("function", JSONObject().apply {
                 put("name", "search_nearby_location")
-                put("description", "[地点模糊时使用，谨慎使用]根据关键词在周边搜索真实地址。如果用户提及多个地点，必须多次(多轮)或并发调用此工具分别查询。由于返回多个候选，请自行分析最符合意图的地点并采纳。若均不合适请换词重搜。")
+                put("description", "[地点模糊时使用]根据关键词在当前位置或常用位置锚点周边搜索真实POI。返回名称、地址、adcode与精确坐标(lng,lat)，请择优采纳并在destination中填入完整对象。")
                 put("parameters", JSONObject().apply {
                     put("type", "object")
                     put("properties", JSONObject().apply {
                         put("keyword", JSONObject().apply {
                             put("type", "string")
-                            put("description", "用户想要寻找的地标或店铺名，如‘菜鸟驿站’、‘超市’")
+                            put("description", "用户想要寻找的地标或店铺名，如‘菜鸟驿站’、‘三甲医院’")
                         })
                         put("radius", JSONObject().apply {
                             put("type", "integer")
-                            put("description", "搜索半径(米)，如果用户要找的地方在跨市/远距离，可适当配置到最大 50000")
+                            put("description", "搜索半径(米)，默认50000")
                         })
                     })
                     put("required", JSONArray(listOf("keyword")))
+                })
+            })
+        })
+
+        // 7. geocode_location
+        tools.put(JSONObject().apply {
+            put("type", "function")
+            put("function", JSONObject().apply {
+                put("name", "geocode_location")
+                put("description", "将具体地名或详细地址（如‘北京南站’、‘清华大学西门’）解析为精确经纬度坐标、标准地址及adcode，以便直接挂载精准地图组件。")
+                put("parameters", JSONObject().apply {
+                    put("type", "object")
+                    put("properties", JSONObject().apply {
+                        put("address", JSONObject().apply {
+                            put("type", "string")
+                            put("description", "具体地名、小区、高校或标准地址")
+                        })
+                    })
+                    put("required", JSONArray(listOf("address")))
+                })
+            })
+        })
+
+        // 8. calculate_route
+        tools.put(JSONObject().apply {
+            put("type", "function")
+            put("function", JSONObject().apply {
+                put("name", "calculate_route")
+                put("description", "规划从起点(不传起点则自动使用当前定位或常用位置锚点)到目的地的真实路线耗时与距离，适用于判断何时出发或补充提前量提醒。")
+                put("parameters", JSONObject().apply {
+                    put("type", "object")
+                    put("properties", JSONObject().apply {
+                        put("origin_lng", JSONObject().apply { put("type", "number"); put("description", "起点经度(可选)") })
+                        put("origin_lat", JSONObject().apply { put("type", "number"); put("description", "起点纬度(可选)") })
+                        put("dest_lng", JSONObject().apply { put("type", "number"); put("description", "目的地经度") })
+                        put("dest_lat", JSONObject().apply { put("type", "number"); put("description", "目的地纬度") })
+                        put("mode", JSONObject().apply {
+                            put("type", "string")
+                            put("enum", JSONArray(listOf("driving", "transit", "walking", "bicycling")))
+                            put("description", "出行方式: driving/transit/walking/bicycling")
+                        })
+                        put("adcode", JSONObject().apply { put("type", "string"); put("description", "目的地行政区码(可选)") })
+                    })
+                    put("required", JSONArray(listOf("dest_lng", "dest_lat")))
                 })
             })
         })
@@ -206,117 +252,177 @@ class AIAgentAssistant @Inject constructor(
                 val categories = categoryRepository.getAllCategoriesSync()
                 categories.joinToString(", ") { "${it.name} (ID: ${it.id})" }
             }
-            "get_user_location" -> {
-                val location = locationProvider.getCurrentLocation()
-                if (location != null) {
-                    "${location.longitude},${location.latitude}"
-                } else {
-                    if (!locationProvider.hasLocationPermission()) {
-                        "无法获取位置：缺少定位权限。请在应用权限设置中开启定位权限。"
-                    } else {
-                        "无法获取位置：定位服务可能未开启或信号较弱。请检查设备定位设置。"
-                    }
-                }
-            }
-            "search_nearby_location" -> {
-                val keyword = args.optString("keyword")
-                val radiusMap = args.optInt("radius", 50000)
-                
-                // 检查高德地图API Key
-                val amapKey = preferenceManager.getAMapKey()
-                if (amapKey.isNullOrBlank()) {
-                    return "无法进行周边搜索：未配置高德地图API Key。请在设置中配置地图服务。"
-                }
-                
-                val location = locationProvider.getCurrentLocation()
-                if (location != null) {
-                    val locStr = "${location.longitude},${location.latitude}"
-                    val results = aMapRepository.searchNearby(keyword, locStr, radiusMap)
-                    if (results.isNotEmpty()) {
-                        val limit = minOf(3, results.size)
-                        val sb = StringBuilder("已找到以下候选地点，请自行分析最合适的一个(考虑类型匹配和距离)：\n")
-                        for (i in 0 until limit) {
-                            val r = results[i]
-                            val distInfo = if (r.distance != null) "距离: ${r.distance}米" else ""
-                            val typeInfo = if (!r.type.isNullOrBlank()) "类型: ${r.type}" else ""
-                            sb.append("- 候选${i+1}: ${r.name}，${r.address}。$typeInfo $distInfo (坐标: ${r.lng},${r.lat})\n")
-                        }
-                        sb.toString()
-                    } else {
-                        "在附近 $radiusMap 米内未找到关于 '$keyword' 的地点。如果该地点可能在更远的地方，请尝试增大 radius 再次搜索（最大50000）；如果这确实是一个生僻或未收录的地点，请停止搜索，直接将该地名的原话作为目的地填入返回值即可。"
-                    }
-                } else {
-                    if (!locationProvider.hasLocationPermission()) {
-                        "获取不到当前位置：缺少定位权限。请在应用权限设置中开启定位权限后重试。"
-                    } else {
-                        "获取不到当前位置：定位服务可能未开启或信号较弱。建议用户手动输入详细地址。"
-                    }
-                }
-            }
+            "get_user_location" -> handleGetUserLocation()
+            "search_nearby_location" -> handleSearchNearbyLocation(args)
+            "geocode_location" -> handleGeocodeLocation(args)
+            "calculate_route" -> handleCalculateRoute(args)
             else -> "未知工具"
         }
     }
 
-    suspend fun parseAgentOutput(content: String, originalText: String, categories: List<Category>): List<Task> {
-        val tasks = mutableListOf<Task>()
-        try {
-            // 尝试提取 JSON 数组部分
-            val startIndex = content.indexOf("[")
-            val endIndex = content.lastIndexOf("]")
-            if (startIndex == -1 || endIndex == -1 || endIndex < startIndex) {
-                return emptyList()
-            }
-            val jsonPart = content.substring(startIndex, endIndex + 1)
-            
-            val array = JSONArray(jsonPart)
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-            val now = System.currentTimeMillis()
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val id = obj.optLong("id", 0L)
-                    val existingTask = if (id > 0L) taskRepository.getTaskByIdSync(id)?.task else null
-                    val title = obj.getString("title")
-                    val startStr = obj.optString("startTime", SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()))
-                    val endStr = obj.optString("endTime", SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(now + 86400000)))
-                    val categoryName = obj.optString("type", "工作")
-                    val description = obj.optString("description", "")
-                    val destination = obj.optString("destination", "")
-
-                    val matchedCategory = categories.find { it.name.equals(categoryName, ignoreCase = true) }
-                        ?: categories.firstOrNull { it.isDefault }
-                    val newStartTime = dateFormat.parse(startStr)?.time ?: existingTask?.startTime ?: now
-                    val newDeadline = dateFormat.parse(endStr)?.time ?: existingTask?.deadline ?: (now + 86400000)
-
-                    val task = if (existingTask != null) {
-                        val stillExpired = existingTask.isExpired && newDeadline <= now
-                        existingTask.copy(
-                            title = title,
-                            description = description,
-                            startTime = newStartTime,
-                            deadline = newDeadline,
-                            categoryId = matchedCategory?.id ?: existingTask.categoryId,
-                            originalVoiceText = originalText.ifBlank { existingTask.originalVoiceText },
-                            isExpired = stillExpired,
-                            expiredAt = if (stillExpired) existingTask.expiredAt else null
-                        )
-                    } else {
-                        Task(
-                            id = 0L,
-                            title = title,
-                            description = description,
-                            startTime = newStartTime,
-                            deadline = newDeadline,
-                            categoryId = matchedCategory?.id ?: 1L,
-                            originalVoiceText = originalText
-                        )
-                    }
-                    task.parsedDestination = destination
-                    AiTaskComponentParser.applyParsedExtras(task, obj.toString())
-                    tasks.add(task)
-                }
-        } catch (e: Exception) {
-            e.printStackTrace()
+    private suspend fun resolveOriginCoord(): Pair<String, Pair<Double, Double>>? {
+        val live = locationProvider.getCurrentLocation()
+        if (live != null) {
+            return "当前GPS位置" to (live.longitude to live.latitude)
         }
-        return tasks
+        val anchor = selectFallbackOriginLocation(userLocationDao.getAllLocationsSync())
+        if (anchor != null) {
+            return "常用锚点[${anchor.name}]" to (anchor.longitude to anchor.latitude)
+        }
+        return null
+    }
+
+    private suspend fun handleGetUserLocation(): String {
+        val location = locationProvider.getCurrentLocation()
+        val anchorsSummary = buildUserAnchorsSummary(userLocationDao.getAllLocationsSync())
+        return buildString {
+            if (location != null) {
+                append("实时定位: ${location.longitude},${location.latitude}")
+            } else {
+                append(
+                    if (!locationProvider.hasLocationPermission()) {
+                        "无法获取实时GPS：缺少定位权限"
+                    } else {
+                        "无法获取实时GPS：定位未开启或信号较弱"
+                    }
+                )
+            }
+            if (anchorsSummary.isNotBlank()) {
+                append("\n已记录常用空间锚点：$anchorsSummary")
+            }
+        }
+    }
+
+    private suspend fun handleSearchNearbyLocation(args: JSONObject): String {
+        val keyword = args.optString("keyword").trim()
+        val radiusMap = args.optInt("radius", 50000).coerceIn(500, 50000)
+        if (keyword.isBlank()) return "参数错误：keyword 不能为空。"
+
+        val amapKey = preferenceManager.getAMapKey()
+        if (amapKey.isNullOrBlank()) {
+            return "无法进行周边搜索：未配置高德地图API Key。请在设置中配置地图服务。"
+        }
+
+        val origin = resolveOriginCoord()
+        if (origin != null) {
+            val (originLabel, coords) = origin
+            val locStr = "${coords.first},${coords.second}"
+            val results = aMapRepository.searchNearby(keyword, locStr, radiusMap)
+            if (results.isNotEmpty()) {
+                val limit = minOf(4, results.size)
+                return buildString {
+                    appendLine("基于[$originLabel]搜索 '$keyword' 的候选地点(请择优采纳并在destination中回填坐标与adcode):")
+                    for (i in 0 until limit) {
+                        val r = results[i]
+                        val distInfo = r.distance?.let { "距离:${it}米" } ?: ""
+                        val typeInfo = r.type?.takeIf { it.isNotBlank() }?.let { "类型:$it" } ?: ""
+                        val adcodeInfo = r.adcode?.takeIf { it.isNotBlank() }?.let { "adcode:$it" } ?: ""
+                        appendLine("- 候选${i + 1}: name=${r.name} | address=${r.address} | lng=${r.lng}, lat=${r.lat} | $adcodeInfo $typeInfo $distInfo")
+                    }
+                }.trim()
+            }
+            return "在[$originLabel]附近 $radiusMap 米内未找到 '$keyword'。可扩大 radius 或改用 geocode_location 查询。"
+        }
+
+        // 无定位也无锚点时，降级尝试地理编码具体地名
+        val geocoded = aMapRepository.geocodeLocation(keyword)
+        if (geocoded != null && geocoded.endLng != 0.0 && geocoded.endLat != 0.0) {
+            return "未获取到实时定位，已通过地名编码查得：name=${geocoded.endName} | address=${geocoded.endAddress ?: ""} | lng=${geocoded.endLng}, lat=${geocoded.endLat} | adcode=${geocoded.adcode ?: ""}"
+        }
+        return if (!locationProvider.hasLocationPermission()) {
+            "获取不到当前位置：缺少定位权限，且未找到可用常用锚点。"
+        } else {
+            "获取不到当前位置且地名未匹配，请直接将该地名原话填入 destination。"
+        }
+    }
+
+    private suspend fun handleGeocodeLocation(args: JSONObject): String {
+        val address = args.optString("address").trim()
+        if (address.isBlank()) return "参数错误：address 不能为空。"
+        if (preferenceManager.getAMapKey().isNullOrBlank()) {
+            return "未配置高德地图API Key，无法地理编码。"
+        }
+        val result = aMapRepository.geocodeLocation(address)
+            ?: return "未能在地图库中匹配地址 '$address'，可直接保留字符串目的地或尝试 search_nearby_location。"
+        return "地理编码成功: name=${result.endName} | address=${result.endAddress ?: address} | lng=${result.endLng}, lat=${result.endLat} | adcode=${result.adcode ?: ""}"
+    }
+
+    private suspend fun handleCalculateRoute(args: JSONObject): String {
+        if (preferenceManager.getAMapKey().isNullOrBlank()) {
+            return "未配置高德地图API Key，无法测算路线。"
+        }
+        val destLng = args.optDouble("dest_lng", 0.0)
+        val destLat = args.optDouble("dest_lat", 0.0)
+        if (destLng == 0.0 || destLat == 0.0) {
+            return "参数错误：需要有效的目的地坐标 dest_lng / dest_lat。"
+        }
+        var originLng = args.optDouble("origin_lng", 0.0)
+        var originLat = args.optDouble("origin_lat", 0.0)
+        var originLabel = "指定起点"
+        if (originLng == 0.0 || originLat == 0.0) {
+            val resolved = resolveOriginCoord()
+                ?: return "无法确定出发位置（无实时GPS且无常用地点锚点），无法估算路程时间。"
+            originLabel = resolved.first
+            originLng = resolved.second.first
+            originLat = resolved.second.second
+        }
+        val mode = AMapRouteSupport.TravelMode.fromCode(args.optString("mode")).code
+        val adcode = args.optString("adcode").takeIf { it.isNotBlank() }
+        val routeResult = aMapRepository.calculateRoute(
+            originLng = originLng,
+            originLat = originLat,
+            destLng = destLng,
+            destLat = destLat,
+            mode = mode,
+            cityHint = adcode
+        ) ?: return "暂未获取到从[$originLabel]到目标坐标的路线规划结果。"
+
+        val (durationSec, distanceMeters) = routeResult
+        val minutes = ((durationSec + 59) / 60).coerceAtLeast(1)
+        val summary = AMapRouteSupport.formatEtaSummary(durationSec, distanceMeters) ?: "${minutes}分钟"
+        return "路线规划成功(方式=$mode, 起点=$originLabel): $summary (约 $minutes 分钟, $distanceMeters 米)。若需提前出门，可在 reminders 中设置如 before_start:${minutes + 10}m。"
+    }
+
+    suspend fun parseAgentOutputResult(
+        content: String,
+        originalText: String,
+        categories: List<Category>,
+        options: AiTaskParseOptions = AiTaskParseOptions()
+    ): Result<List<Task>> = AiTaskComponentParser.parseTaskArrayFromAiOutput(
+        rawContent = content,
+        originalText = originalText,
+        categories = categories,
+        options = options,
+        existingTaskLookup = { id -> taskRepository.getTaskByIdSync(id)?.task }
+    )
+
+    suspend fun parseAgentOutput(content: String, originalText: String, categories: List<Category>): List<Task> {
+        return parseAgentOutputResult(content, originalText, categories).getOrDefault(emptyList())
+    }
+
+    companion object {
+        internal fun selectFallbackOriginLocation(locations: List<UserLocationEntity>): UserLocationEntity? {
+            return locations
+                .filter { it.latitude != 0.0 && it.longitude != 0.0 }
+                .sortedWith(
+                    compareByDescending<UserLocationEntity> {
+                        when (it.locationType) {
+                            UserLocationEntity.TYPE_HOME -> 3
+                            UserLocationEntity.TYPE_WORK, UserLocationEntity.TYPE_SCHOOL -> 2
+                            else -> 1
+                        }
+                    }.thenByDescending { it.originCount + it.destinationCount }
+                )
+                .firstOrNull()
+        }
+
+        internal fun buildUserAnchorsSummary(locations: List<UserLocationEntity>): String {
+            return locations
+                .filter { it.latitude != 0.0 && it.longitude != 0.0 }
+                .take(4)
+                .joinToString("；") { loc ->
+                    "${loc.locationType}:${loc.name}(${loc.longitude},${loc.latitude})"
+                }
+        }
     }
 }
