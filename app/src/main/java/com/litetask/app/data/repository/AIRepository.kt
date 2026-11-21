@@ -53,7 +53,8 @@ class AIRepositoryImpl @Inject constructor(
     private val taskRepository: TaskRepositoryImpl,
     private val agentAssistant: com.litetask.app.data.ai.AIAgentAssistant,
     private val locationTracker: LocationTracker,
-    private val userProfileDao: UserProfileDao
+    private val userProfileDao: UserProfileDao,
+    private val userLocationDao: com.litetask.app.data.local.UserLocationDao
 ) : AIRepository {
 
     override suspend fun parseTasksFromText(
@@ -80,12 +81,35 @@ class AIRepositoryImpl @Inject constructor(
         return withContext(Dispatchers.IO) {
             try {
                 locationTracker.clearPendingOrigin()
-                if (preferenceManager.isAiAgentEnabled()) {
+                val isAgentEnabled = preferenceManager.isAiAgentEnabled()
+                val hasAMapKey = !preferenceManager.getAMapKey().isNullOrBlank()
+                val anchors = runCatching { userLocationDao.getAllLocationsSync() }.getOrDefault(emptyList())
+                val latestProfile = runCatching { userProfileDao.getLatestUserProfile() }.getOrNull()
+                val parseOptions = com.litetask.app.data.ai.AiTaskParseOptions(
+                    autoSubTasks = preferenceManager.isAiAutoSubTasksEnabled(),
+                    autoReminders = preferenceManager.isAiAutoRemindersEnabled(),
+                    anchorLocationsSummary = com.litetask.app.data.ai.AIAgentAssistant.buildUserAnchorsSummary(anchors),
+                    preferredTravelModeCode = com.litetask.app.data.ai.DailyScheduleAdviceAssistant.matchTravelMode(
+                        latestProfile?.travelPreference
+                    ),
+                    hasTravelTools = isAgentEnabled && hasAMapKey
+                )
+
+                if (isAgentEnabled) {
                     onProgress("准备启动智能助手深度模式...")
-                    runAgentProcess(provider, finalKey, modelId, text, categories, imageBases64, onProgress)
+                    runAgentProcess(
+                        provider = provider,
+                        apiKey = finalKey,
+                        modelId = modelId,
+                        text = text,
+                        categories = categories,
+                        imageBases64 = imageBases64,
+                        options = parseOptions,
+                        onProgress = onProgress
+                    )
                 } else {
                     onProgress("AI 正在分析任务内容...")
-                    provider.parseTasksFromText(finalKey, modelId, text, categories, imageBases64)
+                    provider.parseTasksFromText(finalKey, modelId, text, categories, imageBases64, parseOptions)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -102,6 +126,7 @@ class AIRepositoryImpl @Inject constructor(
         text: String,
         categories: List<Category>,
         imageBases64: List<String>?,
+        options: com.litetask.app.data.ai.AiTaskParseOptions,
         onProgress: (String) -> Unit
     ): Result<List<Task>> {
         val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
@@ -116,21 +141,20 @@ class AIRepositoryImpl @Inject constructor(
             1. **分类**: 严禁自创，必须选一：[$categoryPrompt] (默认: $defaultCategory)。
             2. **时间**: 必须解析相对时间为 yyyy-MM-dd HH:mm。禁直接复读用户原话。
             3. **查询与修改**: 
-               - 必须先通过 `search_tasks` 或 `get_recent_tasks` 定位 ID（仅返回简报）。
-               - **Token 优化**: 简报不含描述。若必须了解任务详情（如对比描述或确认具体内容），必须调用 `get_task_details`。未变属性须保留原值。
-            4. **地理位置**: 仅在任务内容确实包含位移语义（如“去”、“在”、“到”、“附近”）时调用 `get_user_location` 或 `search_nearby_location`。严禁在解析常规静态任务（如“写文档”、“开会”）时盲目调用位置工具。
-               - 多个模糊地址时可多次(或并发)调用 `search_nearby_location`。
-               - 分析候选列表类型及距离是否合理；若不符或为空，尝试增大 `radius` 重搜。
-               - 若多次不中，直接将地名填入 `destination`。确认后填入。
-            5. **组件抽取 (按需附加)**:
-               - 若出现URL/会议号/取件码/车次票务/核销码，可附加 `links` 与 `passes` 数组。
-${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
-            6. **极简调用**: 严禁无目的调用工具。如果当前已有足够信息支持解析，不要为了查询而查询。
-            7. **新增**: ID=0。回复前一句话概述行动，后跟 JSON 数组。
+               - 若用户想修改或延期已有任务，必须先通过 `search_tasks` 或 `get_recent_tasks` 定位 ID。
+               - **Token 优化**: 简报不含描述。若必须对比描述或确认细节，调用 `get_task_details`。未变属性须保留原值。
+            4. **地理位置与路线决策**:
+               - 仅当任务明确涉及外出地点/店铺/车站/医院等位移语义时，调用 `search_nearby_location`（模糊附近查找，如驿站/超市）或 `geocode_location`（具体地标/地址，如北京南站/某小区），必要时再调用 `calculate_route` 测算行程耗时。
+               - 静态任务（如“写周报”、“线上开会”）严禁盲目调用位置工具。
+               - 查到候选地点后，优先将确切坐标与 `adcode` 直接填入 `destination` 对象中，避免后续界面重复猜测。
+            5. **扩展属性与组件抽取**:
+${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(options)}
+            6. **极简调用**: 严禁无目的调用工具；信息已充分时立即输出最终结果。
+            7. **新增任务**: ID=0。回复前可用一句话简述行动，随后紧跟纯 JSON 数组。
             
             # JSON Schema:
             概述行动...
-            [{"id": 123, "title": "...", "startTime": "yyyy-MM-dd HH:mm", "endTime": "yyyy-MM-dd HH:mm", "type": "分类名", "description": "...", "destination": "...", ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_JSON_FIELDS}}]
+            [{"id": 0, "title": "...", "startTime": "yyyy-MM-dd HH:mm", "endTime": "yyyy-MM-dd HH:mm", "type": "分类名", "description": "...", "destination": "...", ${com.litetask.app.data.ai.AiTaskComponentParser.buildJsonFieldsExample(options)}}]
         """.trimIndent()
 
         val messages = JSONArray().apply {
@@ -159,6 +183,7 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
         }
 
         val tools = agentAssistant.getToolsSchema()
+        val maxRetries = 10
         var retryCount = 0
         
         // 用于追踪出发地信息
@@ -169,14 +194,28 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
         
         onProgress("Agent 正在深度思考中...")
 
-        while (retryCount < 10) {
-            val response = provider.chatWithTools(apiKey, modelId, messages, tools)
+        while (retryCount < maxRetries) {
+            val isForcedFinalRound = (retryCount == maxRetries - 1)
+            if (isForcedFinalRound) {
+                onProgress("正在收敛分析并生成最终任务结果...")
+                messages.put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", "请停止调用工具，直接基于目前掌握的信息输出最终 JSON 数组。")
+                })
+            }
+
+            val response = provider.chatWithTools(
+                apiKey = apiKey,
+                model = modelId,
+                messages = messages,
+                tools = if (isForcedFinalRound) null else tools
+            )
             if (response.isFailure) return Result.failure(response.exceptionOrNull()!!)
             
-            val choice = response.getOrNull()?.getJSONArray("choices")?.getJSONObject(0)
-            val message = choice?.getJSONObject("message") ?: break
+            val choice = response.getOrNull()?.optJSONArray("choices")?.optJSONObject(0)
+            val message = choice?.optJSONObject("message") ?: break
             
-            if (message.has("tool_calls") && !message.isNull("tool_calls")) {
+            if (!isForcedFinalRound && message.has("tool_calls") && !message.isNull("tool_calls")) {
                 messages.put(message) // 把 AI 的回复存入历史
                 
                 // 展示 AI 的前置思考：优先尝试 reasoning_content 字段（某些模型如 MiMo, DeepSeek R1 会把思考过程放这里）
@@ -199,41 +238,56 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
                         val call = toolCalls.getJSONObject(i)
                         val function = call.getJSONObject("function")
                         val name = function.getString("name")
-                        val arguments = JSONObject(function.getString("arguments"))
+                        val rawArgs = function.optString("arguments", "{}")
                         val callId = call.getString("id")
 
-                        val progressMsg = when(name) {
+                        val parsedArgsResult = runCatching {
+                            if (rawArgs.isBlank()) JSONObject() else JSONObject(rawArgs)
+                        }
+                        val keywordHint = parsedArgsResult.getOrNull()?.optString("keyword")?.takeIf { it.isNotBlank() }
+                        val addressHint = parsedArgsResult.getOrNull()?.optString("address")?.takeIf { it.isNotBlank() }
+
+                        val progressMsg = when (name) {
                             "get_recent_tasks" -> "正在查阅您的最近任务列表..."
                             "search_tasks" -> "正在检索相关任务简报..."
                             "get_task_details" -> "正在获取任务的具体详情..."
                             "get_categories" -> "正在同步任务分类配置..."
-                            "get_user_location" -> "正在获取您的当前位置..."
-                            "search_nearby_location" -> "正在搜索附近的 ${arguments.optString("keyword")}..."
+                            "get_user_location" -> "正在获取您的当前位置与常用锚点..."
+                            "search_nearby_location" -> "正在搜索${keywordHint?.let { "附近的 $it" } ?: "周边地点"}..."
+                            "geocode_location" -> "正在解析${addressHint?.let { "“$it”的" } ?: "地点"}精确坐标..."
+                            "calculate_route" -> "正在测算行程路线预计耗时..."
                             else -> "正在调用工具: $name..."
                         }
                         onProgress(progressMsg)
 
                         async {
-                            val result = agentAssistant.handleToolCall(name, arguments)
-
-                            // 如果是获取用户位置，进行逆地理编码并保存出发地（线程安全）
-                            if (name == "get_user_location" && result.contains(",")) {
-                                originMutex.withLock {
-                                    try {
-                                        val coords = result.split(",")
-                                        if (coords.size == 2) {
-                                            val lng = coords[0].toDoubleOrNull()
-                                            val lat = coords[1].toDoubleOrNull()
-                                            if (lng != null && lat != null) {
-                                                currentOriginLng = lng
-                                                currentOriginLat = lat
-                                                val regeo = locationTracker.reverseGeocodeDetailed(lng, lat)
-                                                currentOriginName = regeo.name
-                                                currentOriginAddress = regeo.address
-                                            }
+                            val result = parsedArgsResult.fold(
+                                onSuccess = { args ->
+                                    runCatching { agentAssistant.handleToolCall(name, args) }
+                                        .getOrElse { err ->
+                                            if (err is kotlinx.coroutines.CancellationException) throw err
+                                            "工具执行异常: ${err.message}"
                                         }
-                                    } catch (e: Exception) {
-                                        e.printStackTrace()
+                                },
+                                onFailure = { err ->
+                                    "工具参数 JSON 格式无效(${err.message})，请修正参数后重试。"
+                                }
+                            )
+
+                            // 如果是获取用户位置，提取实时经纬度进行逆地理编码并保存出发地（线程安全）
+                            if (name == "get_user_location") {
+                                val coordMatch = LIVE_COORD_REGEX.find(result)
+                                val lng = coordMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                                val lat = coordMatch?.groupValues?.getOrNull(2)?.toDoubleOrNull()
+                                if (lng != null && lat != null && (lng != 0.0 || lat != 0.0)) {
+                                    originMutex.withLock {
+                                        runCatching {
+                                            currentOriginLng = lng
+                                            currentOriginLat = lat
+                                            val regeo = locationTracker.reverseGeocodeDetailed(lng, lat)
+                                            currentOriginName = regeo.name
+                                            currentOriginAddress = regeo.address
+                                        }
                                     }
                                 }
                             }
@@ -253,12 +307,13 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
                 }
                 retryCount++
             } else {
-                // 没有 tool_calls，说明是最终回答
-                // onProgress("分析完成，正在生成最终建议...")
-                // 移除"分析完成，正在生成最终建议..."，直接解析结果
-                val finalContent = message.getString("content")
-                val tasks = agentAssistant.parseAgentOutput(finalContent, text, categories)
-                
+                // 没有 tool_calls（或强制收敛轮），解析最终任务结果
+                val finalContent = message.optString("content", "")
+                val parsedResult = agentAssistant.parseAgentOutputResult(finalContent, text, categories, options)
+                val tasks = parsedResult.getOrElse { err ->
+                    return Result.failure(err)
+                }
+
                 // 暂存出发地，等待用户在确认弹窗点击保存后正式写入足迹，避免误取消污染地点统计
                 val savedLng = currentOriginLng
                 val savedLat = currentOriginLat
@@ -271,7 +326,7 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
             }
         }
         
-        return Result.failure(Exception("Agent 思考次数过多或循环调用"))
+        return Result.failure(Exception("Agent 思考次数过多或未能在限定轮次内输出有效结果"))
     }
 
     override suspend fun generateSubTasks(
@@ -394,4 +449,7 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.PROMPT_COMPONENT_RULES}
         }
     }
 
+    companion object {
+        private val LIVE_COORD_REGEX = Regex("实时定位:\\s*(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)")
+    }
 }
