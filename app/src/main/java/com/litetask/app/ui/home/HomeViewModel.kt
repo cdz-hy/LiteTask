@@ -250,7 +250,7 @@ class HomeViewModel @Inject constructor(
         biasLocation: String? = null,
         city: String? = null
     ): List<com.litetask.app.data.model.AMapRouteData> {
-        val resolvedBias = biasLocation?.takeIf { it.contains(",") } ?: resolveDefaultBiasLocationString()
+        val resolvedBias = biasLocation?.takeIf { it.contains(",") } ?: resolveDefaultOriginBias()?.locationStr
         return aMapRepository.searchLocations(keyword, biasLocation = resolvedBias, city = city)
     }
 
@@ -314,73 +314,170 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun resolveDefaultBiasLocationString(): String? {
+    private data class OriginBias(val name: String, val lng: Double, val lat: Double) {
+        val locationStr: String get() = "$lng,$lat"
+    }
+
+    private data class AiResolvedDraftBundle(
+        val components: Map<Int, List<TaskComponent>>,
+        val candidates: Map<Int, List<com.litetask.app.data.model.AMapRouteData>>,
+        val subTasks: Map<Int, List<String>>,
+        val initialReminders: Map<Int, List<com.litetask.app.data.model.ReminderConfig>>,
+        val originalSnapshots: Map<Long, Task>
+    )
+
+    private var aiAnalysisJob: Job? = null
+
+    fun cancelAiAnalysis() {
+        aiAnalysisJob?.cancel()
+        aiAnalysisJob = null
+        locationTracker.clearPendingOrigin()
+        _uiState.update {
+            it.copy(
+                isAnalyzing = false,
+                agentStatus = "",
+                agentLogs = emptyList(),
+                recordingState = com.litetask.app.util.RecordingState.IDLE
+            )
+        }
+    }
+
+    private suspend fun resolveDefaultOriginBias(): OriginBias? {
         val cached = locationProvider.getCachedLocationOnly()
         if (cached != null) {
-            return "${cached.longitude},${cached.latitude}"
+            return OriginBias("当前定位", cached.longitude, cached.latitude)
         }
         val topSaved = withContext(Dispatchers.IO) {
-            userLocationDao.getAllLocationsSync()
-                .filter { it.latitude != 0.0 && it.longitude != 0.0 }
-                .maxByOrNull { it.originCount + it.destinationCount }
+            com.litetask.app.data.ai.AIAgentAssistant.selectFallbackOriginLocation(
+                userLocationDao.getAllLocationsSync()
+            )
         }
-        return topSaved?.let { "${it.longitude},${it.latitude}" }
+        return topSaved?.let { OriginBias(it.name, it.longitude, it.latitude) }
+    }
+
+    private suspend fun enrichRouteWithEta(
+        route: com.litetask.app.data.model.AMapRouteData,
+        origin: OriginBias?,
+        preferredModeCode: String
+    ): com.litetask.app.data.model.AMapRouteData {
+        val resolvedMode = route.travelMode?.takeIf { it.isNotBlank() } ?: preferredModeCode
+        if (origin == null || route.endLng == 0.0 || route.endLat == 0.0) {
+            return route.copy(travelMode = resolvedMode)
+        }
+        val eta = runCatching {
+            aMapRepository.calculateRoute(
+                originLng = origin.lng,
+                originLat = origin.lat,
+                destLng = route.endLng,
+                destLat = route.endLat,
+                mode = resolvedMode,
+                cityHint = route.adcode
+            )
+        }.getOrNull()
+        return route.copy(
+            startName = origin.name,
+            startLng = origin.lng,
+            startLat = origin.lat,
+            travelMode = resolvedMode,
+            estimatedDurationSec = eta?.first ?: route.estimatedDurationSec,
+            estimatedDistanceMeters = eta?.second ?: route.estimatedDistanceMeters
+        )
     }
 
     /**
-     * 基于当前定位/常驻地偏向坐标，为 AI 解析的任务批量解析目的地及多候选地点。
-     */
-    /**
-     * 解析 AI 返回任务附带的目的地路线、网页/深链接与凭证号牌草稿
+     * 解析 AI 返回任务附带的目的地路线、子任务、智能提醒、网页/深链接与凭证号牌草稿
      */
     private suspend fun resolveAiParsedComponents(
         tasks: List<Task>,
         sourceText: String
-    ): Pair<Map<Int, List<TaskComponent>>, Map<Int, List<com.litetask.app.data.model.AMapRouteData>>> {
+    ): AiResolvedDraftBundle {
         val tasksWithComponents = mutableMapOf<Int, MutableList<TaskComponent>>()
         val candidatesMap = mutableMapOf<Int, List<com.litetask.app.data.model.AMapRouteData>>()
+        val subTasksMap = mutableMapOf<Int, List<String>>()
+        val initialRemindersMap = mutableMapOf<Int, List<com.litetask.app.data.model.ReminderConfig>>()
+        val originalSnapshots = mutableMapOf<Long, Task>()
 
-        // 1. 解析高德目的地及多候选
-        val amapKey = if (preferenceManager.isAiDestinationEnabled()) preferenceManager.getAMapKey() else null
+        // 0. 预加载修改场景下的原始任务快照（供 UI 展示前后时间/内容对比）
+        tasks.forEach { task ->
+            if (task.id > 0L && !originalSnapshots.containsKey(task.id)) {
+                runCatching { taskRepository.getTaskByIdSync(task.id)?.task }
+                    .getOrNull()
+                    ?.let { originalSnapshots[task.id] = it }
+            }
+        }
+
+        // 1. 解析高德目的地及多候选（Agent 直出坐标优先，不足时结合 Search + Geocode 补齐）
+        val amapKey = preferenceManager.getAMapKey()
+        val destinationEnabled = preferenceManager.isAiDestinationEnabled()
+        val originBias = if (!amapKey.isNullOrBlank()) resolveDefaultOriginBias() else null
+
         if (!amapKey.isNullOrBlank()) {
-            val biasLocation = resolveDefaultBiasLocationString()
             tasks.forEachIndexed { index, task ->
                 val destination = task.parsedDestination
-                if (!destination.isNullOrBlank()) {
-                    try {
-                        val results = aMapRepository.searchLocations(
+                val agentSpec = task.parsedRouteSpec
+                val shouldResolve = destinationEnabled || (agentSpec != null && agentSpec.endLng != 0.0 && agentSpec.endLat != 0.0)
+                if (!shouldResolve || (destination.isNullOrBlank() && agentSpec == null)) return@forEachIndexed
+
+                val preferredMode = task.parsedTravelMode ?: "driving"
+                try {
+                    val searched = if (!destination.isNullOrBlank()) {
+                        aMapRepository.searchLocations(
                             keyword = destination,
-                            biasLocation = biasLocation
+                            biasLocation = originBias?.locationStr
                         ).take(5)
-                        if (results.isNotEmpty()) {
-                            candidatesMap[index] = results
-                            tasksWithComponents.getOrPut(index) { mutableListOf() }.add(
-                                TaskComponent.AMapComponent(
-                                    id = TempComponentIdGenerator.nextId(),
-                                    taskId = 0,
-                                    data = results[0]
-                                )
-                            )
+                    } else emptyList()
+
+                    val combinedCandidates = buildList<com.litetask.app.data.model.AMapRouteData> {
+                        if (agentSpec != null && agentSpec.endLng != 0.0 && agentSpec.endLat != 0.0) {
+                            add(agentSpec)
                         }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                        searched.forEach { item ->
+                            val isDup = any { existing ->
+                                existing.endName.equals(item.endName, ignoreCase = true) ||
+                                    (kotlin.math.abs(existing.endLng - item.endLng) < 0.0002 &&
+                                        kotlin.math.abs(existing.endLat - item.endLat) < 0.0002)
+                            }
+                            if (!isDup) add(item)
+                        }
+                        if (isEmpty() && !destination.isNullOrBlank()) {
+                            aMapRepository.geocodeLocation(destination)?.let { add(it) }
+                        }
+                    }.take(5)
+
+                    if (combinedCandidates.isNotEmpty()) {
+                        val enrichedPrimary = enrichRouteWithEta(combinedCandidates[0], originBias, preferredMode)
+                        val enrichedList = listOf(enrichedPrimary) + combinedCandidates.drop(1).map {
+                            it.copy(travelMode = preferredMode)
+                        }
+                        candidatesMap[index] = enrichedList
+                        tasksWithComponents.getOrPut(index) { mutableListOf() }.add(
+                            TaskComponent.AMapComponent(
+                                id = TempComponentIdGenerator.nextId(),
+                                taskId = 0,
+                                data = enrichedPrimary
+                            )
+                        )
                     }
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
         }
 
-        // 2. 挂载 AI 抽取或正则兜底的链接书签与凭证/号牌卡
-        val fallbackLinks = if (tasks.size == 1) {
-            com.litetask.app.data.model.LinkAndPassSupport.extractAllLinksFromText(sourceText)
-        } else emptyList()
-        val fallbackPasses = if (tasks.size == 1) {
-            com.litetask.app.data.model.LinkAndPassSupport.extractPassesFallbackFromText(sourceText)
-        } else emptyList()
+        // 2. 挂载 AI 抽取或正则兜底的链接书签、凭证号牌与周期重复组件
+        val autoSubTasksEnabled = preferenceManager.isAiAutoSubTasksEnabled()
+        val autoRemindersEnabled = preferenceManager.isAiAutoRemindersEnabled()
+        val nowMillis = System.currentTimeMillis()
 
         tasks.forEachIndexed { index, task ->
             val list = tasksWithComponents.getOrPut(index) { mutableListOf() }
+            val taskSpecificText = "${task.title} ${task.description.orEmpty()}"
+            val fallbackSource = if (tasks.size == 1) sourceText else taskSpecificText
 
-            val mergedPasses = (task.parsedPasses + if (task.parsedPasses.isEmpty()) fallbackPasses else emptyList())
+            val fallbackPasses = if (task.parsedPasses.isEmpty()) {
+                com.litetask.app.data.model.LinkAndPassSupport.extractPassesFallbackFromText(fallbackSource)
+            } else emptyList()
+            val mergedPasses = (task.parsedPasses + fallbackPasses)
                 .distinctBy { it.primaryCode.trim().lowercase() }
             mergedPasses.forEach { passData ->
                 list.add(
@@ -392,7 +489,10 @@ class HomeViewModel @Inject constructor(
                 )
             }
 
-            val mergedLinks = (task.parsedLinks + if (task.parsedLinks.isEmpty()) fallbackLinks else emptyList())
+            val fallbackLinks = if (task.parsedLinks.isEmpty()) {
+                com.litetask.app.data.model.LinkAndPassSupport.extractAllLinksFromText(fallbackSource)
+            } else emptyList()
+            val mergedLinks = (task.parsedLinks + fallbackLinks)
                 .distinctBy { it.url.trim().lowercase() }
             mergedLinks.forEach { linkData ->
                 list.add(
@@ -404,9 +504,10 @@ class HomeViewModel @Inject constructor(
                 )
             }
 
-            val recData = task.parsedRecurrence ?: if (tasks.size == 1) {
-                com.litetask.app.data.model.RecurrenceEngine.extractFallbackFromText(sourceText, task.startTime)
-            } else null
+            val recData = task.parsedRecurrence ?: com.litetask.app.data.model.RecurrenceEngine.extractFallbackFromText(
+                fallbackSource,
+                task.startTime
+            )
             if (recData != null) {
                 list.add(
                     TaskComponent.RecurrenceComponent(
@@ -416,12 +517,50 @@ class HomeViewModel @Inject constructor(
                     )
                 )
             }
+
+            // 3. 自动拆解子任务（受设置开关严格门控）
+            if (autoSubTasksEnabled && task.parsedSubTasks.isNotEmpty()) {
+                subTasksMap[index] = task.parsedSubTasks
+            }
+
+            // 4. 自动配置提醒（受设置开关门控；如有明确路程 ETA >= 10 分钟，自动补全出发缓冲提醒）
+            if (autoRemindersEnabled) {
+                val remindersForTask = task.parsedReminders.toMutableList()
+                val primaryRoute = list.filterIsInstance<TaskComponent.AMapComponent>().firstOrNull()?.data
+                val durationSec = primaryRoute?.estimatedDurationSec
+                if (durationSec != null && durationSec >= 600) {
+                    val leadMin = (((durationSec + 59) / 60) + 10).coerceIn(15, 180)
+                    val triggerAt = task.startTime - leadMin * 60_000L
+                    val hasExistingLeadCover = remindersForTask.any { cfg ->
+                        cfg.calculateTriggerTime(task.startTime, task.deadline) <= triggerAt + 5 * 60_000L
+                    }
+                    if (triggerAt > nowMillis && !hasExistingLeadCover) {
+                        remindersForTask.add(
+                            com.litetask.app.data.model.ReminderConfig(
+                                type = com.litetask.app.data.model.ReminderType.CUSTOM,
+                                customValue = leadMin,
+                                customUnit = com.litetask.app.data.model.ReminderTimeUnit.MINUTES,
+                                customBase = com.litetask.app.data.model.ReminderBaseTime.BEFORE_START
+                            )
+                        )
+                    }
+                }
+                if (remindersForTask.isNotEmpty()) {
+                    initialRemindersMap[index] = remindersForTask
+                }
+            }
         }
 
         val cleanedMap = tasksWithComponents
             .filterValues { it.isNotEmpty() }
             .mapValues { it.value.toList() }
-        return cleanedMap to candidatesMap
+        return AiResolvedDraftBundle(
+            components = cleanedMap,
+            candidates = candidatesMap,
+            subTasks = subTasksMap,
+            initialReminders = initialRemindersMap,
+            originalSnapshots = originalSnapshots
+        )
     }
 
     fun selectAiRouteCandidate(taskIndex: Int, selected: com.litetask.app.data.model.AMapRouteData) {
@@ -884,60 +1023,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun processVoiceCommand(text: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isAnalyzing = true,
-                agentStatus = "正在理解您的语音...",
-                agentLogs = listOf("语音识别完成: $text")
-            )
-            
-            val result = aiRepository.parseTasksFromText("", text) { progress ->
-                _uiState.value = _uiState.value.copy(
-                    agentStatus = progress,
-                    agentLogs = _uiState.value.agentLogs + progress
-                )
-            }
-            
-            result.onSuccess { tasks ->
-                val (tasksWithLocations, routeCandidatesMap) = resolveAiParsedComponents(tasks, text)
-
-                // 记录 AI 历史
-                recordAiHistory(
-                    content = text,
-                    sourceType = com.litetask.app.data.model.AIHistorySource.VOICE,
-                    parsedCount = tasks.size,
-                    isSuccess = true
-                )
-
-                // 无论是否有任务，都显示 TaskConfirmationSheet（空结果会在界面中显示提示）
-                _uiState.value = _uiState.value.copy(
-                    isAnalyzing = false,
-                    showAiResult = true,
-                    aiParsedTasks = tasks,
-                    aiParsedComponents = tasksWithLocations,
-                    aiRouteCandidates = routeCandidatesMap,
-                    recordingState = com.litetask.app.util.RecordingState.IDLE
-                )
-            }.onFailure { error ->
-                val errorMessage = parseAiError(error.message ?: "")
-                recordAiHistory(
-                    content = text,
-                    sourceType = com.litetask.app.data.model.AIHistorySource.VOICE,
-                    parsedCount = 0,
-                    isSuccess = false,
-                    errorMessage = errorMessage
-                )
-                
-                _uiState.value = _uiState.value.copy(
-                    isAnalyzing = false,
-                    showAiError = true,
-                    aiErrorMessage = errorMessage,
-                    recordingState = com.litetask.app.util.RecordingState.IDLE
-                )
-            }
-        }
+        executeAiTaskAnalysis(
+            sourceType = com.litetask.app.data.model.AIHistorySource.VOICE,
+            rawHistoryText = text,
+            promptText = text,
+            initialStatus = "正在理解您的语音...",
+            initialLogs = listOf("语音识别完成: $text")
+        )
     }
-    
+
     /**
      * 文字输入分析：直接调用 AI 分析文本
      */
@@ -946,44 +1040,81 @@ class HomeViewModel @Inject constructor(
         imageUris: List<android.net.Uri> = emptyList(),
         extraAttachmentUris: List<android.net.Uri> = emptyList()
     ) {
-        viewModelScope.launch {
-            val allAttachmentUris = (imageUris + extraAttachmentUris).distinct()
-            val extraNames = if (extraAttachmentUris.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    extraAttachmentUris.map { ShareIntentParser.resolveDisplayName(application, it) }
-                }
-            } else {
-                emptyList()
-            }
-            val effectiveText = if (extraNames.isNotEmpty()) {
-                val base = text.trim()
-                val suffix = "（附带分享文件：${extraNames.joinToString("、")}）"
-                if (base.isEmpty()) suffix else "$base\n$suffix"
-            } else {
-                text
-            }
+        val allAttachmentUris = (imageUris + extraAttachmentUris).distinct()
+        executeAiTaskAnalysis(
+            sourceType = com.litetask.app.data.model.AIHistorySource.TEXT,
+            rawHistoryText = text,
+            promptText = text,
+            imageUris = imageUris,
+            extraAttachmentUris = extraAttachmentUris,
+            allAttachmentUris = allAttachmentUris,
+            initialStatus = "正在准备分析...",
+            initialLogs = emptyList()
+        )
+    }
 
-            _uiState.value = _uiState.value.copy(
-                isAnalyzing = true,
-                agentStatus = "正在准备分析...",
-                agentLogs = listOf("文本输入: $effectiveText" + (if (imageUris.isNotEmpty()) " (含${imageUris.size}张图片)" else ""))
-            )
-            
-            val imageBases64 = imageUris.mapNotNull { uriToBase64(application, it) }.takeIf { it.isNotEmpty() }
-            
-            val result = aiRepository.parseTasksFromText("", effectiveText, imageBases64) { progress ->
-                _uiState.value = _uiState.value.copy(
-                    agentStatus = progress,
-                    agentLogs = _uiState.value.agentLogs + progress
-                )
-            }
-            result.onSuccess { tasks ->
-                val (tasksWithLocations, routeCandidatesMap) = resolveAiParsedComponents(tasks, effectiveText)
-                val mergedComponents = tasksWithLocations.mapValues { it.value.toMutableList() }.toMutableMap()
-                if (tasks.isNotEmpty() && allAttachmentUris.isNotEmpty()) {
+    private fun executeAiTaskAnalysis(
+        sourceType: com.litetask.app.data.model.AIHistorySource,
+        rawHistoryText: String,
+        promptText: String,
+        imageUris: List<android.net.Uri> = emptyList(),
+        extraAttachmentUris: List<android.net.Uri> = emptyList(),
+        allAttachmentUris: List<android.net.Uri> = emptyList(),
+        initialStatus: String,
+        initialLogs: List<String>
+    ) {
+        aiAnalysisJob?.cancel()
+        aiAnalysisJob = viewModelScope.launch {
+            val thisJob = kotlinx.coroutines.currentCoroutineContext()[Job]
+            var effectiveText = promptText
+            try {
+                val extraNames = if (extraAttachmentUris.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
-                        tasks.indices.forEach { taskIdx ->
-                            val importedAttachments = allAttachmentUris.mapNotNull { uri ->
+                        extraAttachmentUris.map { ShareIntentParser.resolveDisplayName(application, it) }
+                    }
+                } else {
+                    emptyList()
+                }
+                effectiveText = if (extraNames.isNotEmpty()) {
+                    val base = promptText.trim()
+                    val suffix = "（附带分享文件：${extraNames.joinToString("、")}）"
+                    if (base.isEmpty()) suffix else "$base\n$suffix"
+                } else {
+                    promptText
+                }
+
+                val startLogs = if (initialLogs.isNotEmpty()) {
+                    initialLogs
+                } else {
+                    listOf("文本输入: $effectiveText" + (if (imageUris.isNotEmpty()) " (含${imageUris.size}张图片)" else ""))
+                }
+                _uiState.value = _uiState.value.copy(
+                    isAnalyzing = true,
+                    agentStatus = initialStatus,
+                    agentLogs = startLogs
+                )
+
+                val imageBases64 = if (imageUris.isNotEmpty()) {
+                    imageUris.mapNotNull { uriToBase64(application, it) }.takeIf { it.isNotEmpty() }
+                } else null
+
+                val result = aiRepository.parseTasksFromText("", effectiveText, imageBases64) { progress ->
+                    _uiState.value = _uiState.value.copy(
+                        agentStatus = progress,
+                        agentLogs = _uiState.value.agentLogs + progress
+                    )
+                }
+
+                result.onSuccess { tasks ->
+                    val draftBundle = resolveAiParsedComponents(tasks, effectiveText)
+                    val mergedComponents = draftBundle.components
+                        .mapValues { it.value.toMutableList() }
+                        .toMutableMap()
+
+                    // 分享/图片附件：多任务时按标题与文件关键词匹配到最相关任务（避免 N 份冗余拷贝）
+                    if (tasks.isNotEmpty() && allAttachmentUris.isNotEmpty()) {
+                        val importedAttachments = withContext(Dispatchers.IO) {
+                            allAttachmentUris.mapNotNull { uri ->
                                 AttachmentStorageHelper.importFromUri(application, uri)?.let { data ->
                                     TaskComponent.FileComponent(
                                         id = TempComponentIdGenerator.nextId(),
@@ -992,100 +1123,120 @@ class HomeViewModel @Inject constructor(
                                     )
                                 }
                             }
-                            if (importedAttachments.isNotEmpty()) {
-                                val list = mergedComponents.getOrPut(taskIdx) { mutableListOf() }
-                                list.addAll(importedAttachments)
-                            }
+                        }
+                        if (importedAttachments.isNotEmpty()) {
+                            val targetIdx = resolveAttachmentTargetTaskIndex(tasks, extraNames)
+                            mergedComponents.getOrPut(targetIdx) { mutableListOf() }.addAll(importedAttachments)
                         }
                     }
+
+                    recordAiHistory(
+                        content = effectiveText,
+                        sourceType = sourceType,
+                        parsedCount = tasks.size,
+                        isSuccess = true,
+                        imageCount = imageUris.size
+                    )
+
+                    _uiState.value = _uiState.value.copy(
+                        isAnalyzing = false,
+                        showAiResult = true,
+                        aiParsedTasks = tasks,
+                        aiParsedComponents = mergedComponents.mapValues { it.value.toList() },
+                        aiRouteCandidates = draftBundle.candidates,
+                        aiParsedSubTasks = draftBundle.subTasks,
+                        aiInitialReminders = draftBundle.initialReminders,
+                        aiOriginalTaskSnapshots = draftBundle.originalSnapshots,
+                        agentStatus = "",
+                        agentLogs = emptyList(),
+                        recordingState = com.litetask.app.util.RecordingState.IDLE
+                    )
+                }.onFailure { error ->
+                    val errorMessage = parseAiError(error.message ?: "")
+                    recordAiHistory(
+                        content = effectiveText.ifBlank { rawHistoryText },
+                        sourceType = sourceType,
+                        parsedCount = 0,
+                        isSuccess = false,
+                        imageCount = imageUris.size,
+                        errorMessage = errorMessage
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        isAnalyzing = false,
+                        showAiError = true,
+                        aiErrorMessage = errorMessage,
+                        agentStatus = "",
+                        agentLogs = emptyList(),
+                        recordingState = com.litetask.app.util.RecordingState.IDLE
+                    )
                 }
-
-                // 记录成功历史
-                recordAiHistory(
-                    content = effectiveText,
-                    sourceType = com.litetask.app.data.model.AIHistorySource.TEXT,
-                    parsedCount = tasks.size,
-                    isSuccess = true,
-                    imageCount = imageUris.size
-                )
-
-                _uiState.value = _uiState.value.copy(
-                    isAnalyzing = false,
-                    showAiResult = true,
-                    aiParsedTasks = tasks,
-                    aiParsedComponents = mergedComponents,
-                    aiRouteCandidates = routeCandidatesMap,
-                    agentStatus = "",
-                    agentLogs = emptyList()
-                )
-            }.onFailure { error ->
-                val errorMessage = parseAiError(error.message ?: "")
-                recordAiHistory(
-                    content = effectiveText,
-                    sourceType = com.litetask.app.data.model.AIHistorySource.TEXT,
-                    parsedCount = 0,
-                    isSuccess = false,
-                    imageCount = imageUris.size,
-                    errorMessage = errorMessage
-                )
-                
-                _uiState.value = _uiState.value.copy(
-                    isAnalyzing = false,
-                    showAiError = true,
-                    aiErrorMessage = errorMessage
-                )
+            } catch (e: CancellationException) {
+                if (aiAnalysisJob === thisJob) {
+                    locationTracker.clearPendingOrigin()
+                    _uiState.update {
+                        it.copy(
+                            isAnalyzing = false,
+                            agentStatus = "",
+                            agentLogs = emptyList(),
+                            recordingState = com.litetask.app.util.RecordingState.IDLE
+                        )
+                    }
+                }
+                throw e
             }
         }
     }
-    
+
+    private fun resolveAttachmentTargetTaskIndex(
+        tasks: List<Task>,
+        attachmentNames: List<String>
+    ): Int {
+        if (tasks.size <= 1) return 0
+        val stems = attachmentNames.map { name -> name.substringBeforeLast('.').trim().lowercase() }
+            .filter { it.length >= 2 }
+        val hintIdx = tasks.indexOfFirst { task ->
+            val hay = "${task.title} ${task.description.orEmpty()}".lowercase()
+            stems.any { hay.contains(it) } ||
+                hay.contains("附件") || hay.contains("文档") || hay.contains("文件") || hay.contains("截图")
+        }
+        return if (hintIdx >= 0) hintIdx else 0
+    }
+
     fun dismissAiError() {
         _uiState.value = _uiState.value.copy(showAiError = false, aiErrorMessage = "")
     }
-    
-    fun confirmAddTasks() {
-        viewModelScope.launch {
-            val tasksToAdd = _uiState.value.aiParsedTasks
-            if (tasksToAdd.isNotEmpty()) {
-                taskRepository.insertTasks(tasksToAdd)
-                viewModelScope.launch(Dispatchers.IO) {
-                    locationTracker.commitPendingOrigin()
-                    locationTracker.saveDestinationFromTasks(tasksToAdd)
-                }
-            }
-            _uiState.value = _uiState.value.copy(showAiResult = false, aiParsedTasks = emptyList())
-        }
-    }
-    
+
     /**
-     * 确认添加任务（带提醒）
+     * 确认添加任务（带提醒、扩展组件与自动拆解子任务）
      */
     fun confirmAddTasksWithReminders(
-        tasks: List<Task>, 
+        tasks: List<Task>,
         taskReminders: Map<Int, List<com.litetask.app.data.model.ReminderConfig>>,
-        taskComponents: Map<Int, List<com.litetask.app.data.model.TaskComponent>>
+        taskComponents: Map<Int, List<com.litetask.app.data.model.TaskComponent>> = emptyMap(),
+        taskSubTasks: Map<Int, List<String>> = emptyMap()
     ) {
         viewModelScope.launch {
             if (tasks.isNotEmpty()) {
                 tasks.forEachIndexed { index, task ->
                     val reminderConfigs = taskReminders[index] ?: emptyList()
                     val components = taskComponents[index] ?: emptyList()
-                    
-                    // 1. 计算提醒
+                    val subTasks = taskSubTasks[index].orEmpty()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+
                     val reminders = reminderConfigs.mapNotNull { config ->
                         val triggerAt = config.calculateTriggerTime(task.startTime, task.deadline)
                         if (triggerAt > 0 && config.type != com.litetask.app.data.model.ReminderType.NONE) {
                             com.litetask.app.data.model.Reminder(
-                                taskId = 0, // 会在插入时更新
+                                taskId = 0,
                                 triggerAt = triggerAt,
                                 label = config.generateLabel()
                             )
                         } else null
                     }
-                    
-                    val hasComponents = components.isNotEmpty()
 
-                    // 2. 插入或更新任务和提醒（若同时包含组件，待组件落库后统一触发日历同步）
-                    val finalTaskId = if (task.id != 0L) {
+                    if (task.id != 0L) {
+                        val hasComponents = components.isNotEmpty()
                         if (taskReminders.containsKey(index) && !task.isDone) {
                             taskRepository.updateTaskWithReminders(
                                 task = task,
@@ -1093,38 +1244,36 @@ class HomeViewModel @Inject constructor(
                                 syncToCalendar = !hasComponents
                             )
                         } else {
-                            // Agent 修改已有任务但未在确认面板中显式调整提醒时，保留原有提醒不被清空
+                            // Agent 修改已有任务但未显式调整提醒时，保留原有提醒不被清空
                             taskRepository.updateTask(
                                 task = task,
                                 syncToCalendar = !hasComponents
                             )
                         }
                         cleanupTaskFromAdditionalHistory(task.id)
-                        task.id
-                    } else {
-                        taskRepository.insertTaskWithReminders(
-                            task = task,
-                            reminders = reminders,
-                            syncToCalendar = !hasComponents
-                        )
-                    }
-
-                    // 3. 插入组件（更新已有任务时按 type + payload 去重，避免重复追加）
-                    if (hasComponents) {
-                        val existingKeys = if (task.id != 0L) {
-                            taskRepository.getComponentsByTaskIdSync(finalTaskId)
+                        if (subTasks.isNotEmpty()) {
+                            taskRepository.insertSubTasksBatch(task.id, subTasks, replaceUncompleted = false)
+                        }
+                        if (hasComponents) {
+                            val existingKeys = taskRepository.getComponentsByTaskIdSync(task.id)
                                 .map { it.type to it.dataJson }
                                 .toMutableSet()
-                        } else {
-                            mutableSetOf()
-                        }
-                        components.forEach { component ->
-                            val entity = component.toEntity(finalTaskId)
-                            if (existingKeys.add(entity.type to entity.dataJson)) {
-                                taskRepository.insertComponent(entity, syncCalendar = false)
+                            components.forEach { component ->
+                                val entity = component.toEntity(task.id)
+                                if (existingKeys.add(entity.type to entity.dataJson)) {
+                                    taskRepository.insertComponent(entity, syncCalendar = false)
+                                }
                             }
+                            taskRepository.triggerCalendarAutoSyncForTask(task.id)
                         }
-                        taskRepository.triggerCalendarAutoSyncForTask(finalTaskId)
+                    } else {
+                        taskRepository.insertTaskWithFullBundle(
+                            task = task,
+                            reminders = reminders,
+                            subTasks = subTasks,
+                            components = components,
+                            syncToCalendar = true
+                        )
                     }
                 }
             }
@@ -1142,7 +1291,10 @@ class HomeViewModel @Inject constructor(
                 showAiResult = false,
                 aiParsedTasks = emptyList(),
                 aiParsedComponents = emptyMap(),
-                aiRouteCandidates = emptyMap()
+                aiRouteCandidates = emptyMap(),
+                aiParsedSubTasks = emptyMap(),
+                aiInitialReminders = emptyMap(),
+                aiOriginalTaskSnapshots = emptyMap()
             )
             if (discardedFiles.isNotEmpty()) {
                 viewModelScope.launch(Dispatchers.IO) {
@@ -1177,6 +1329,16 @@ class HomeViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(aiParsedTasks = currentTasks)
         }
     }
+
+    private fun <T> reindexAfterRemoval(source: Map<Int, T>, removedIndex: Int): Map<Int, T> {
+        return source.entries.mapNotNull { (k, v) ->
+            when {
+                k < removedIndex -> k to v
+                k > removedIndex -> (k - 1) to v
+                else -> null
+            }
+        }.toMap()
+    }
     
     fun deleteAiParsedTask(index: Int) {
         val currentTasks = _uiState.value.aiParsedTasks.toMutableList()
@@ -1185,28 +1347,16 @@ class HomeViewModel @Inject constructor(
                 ?.filterIsInstance<TaskComponent.FileComponent>()
                 .orEmpty()
             currentTasks.removeAt(index)
-            val reindexedComponents = _uiState.value.aiParsedComponents.entries
-                .mapNotNull { (k, v) ->
-                    when {
-                        k < index -> k to v
-                        k > index -> (k - 1) to v
-                        else -> null
-                    }
-                }
-                .toMap()
-            val reindexedCandidates = _uiState.value.aiRouteCandidates.entries
-                .mapNotNull { (k, v) ->
-                    when {
-                        k < index -> k to v
-                        k > index -> (k - 1) to v
-                        else -> null
-                    }
-                }
-                .toMap()
+            val reindexedComponents = reindexAfterRemoval(_uiState.value.aiParsedComponents, index)
+            val reindexedCandidates = reindexAfterRemoval(_uiState.value.aiRouteCandidates, index)
+            val reindexedSubTasks = reindexAfterRemoval(_uiState.value.aiParsedSubTasks, index)
+            val reindexedReminders = reindexAfterRemoval(_uiState.value.aiInitialReminders, index)
             _uiState.value = _uiState.value.copy(
                 aiParsedTasks = currentTasks,
                 aiParsedComponents = reindexedComponents,
-                aiRouteCandidates = reindexedCandidates
+                aiRouteCandidates = reindexedCandidates,
+                aiParsedSubTasks = reindexedSubTasks,
+                aiInitialReminders = reindexedReminders
             )
             if (removedFiles.isNotEmpty()) {
                 val retainedPaths = reindexedComponents.values.flatten()
@@ -1556,7 +1706,10 @@ class HomeViewModel @Inject constructor(
             showAiResult = false,
             aiParsedTasks = emptyList(),
             aiParsedComponents = emptyMap(),
-            aiRouteCandidates = emptyMap()
+            aiRouteCandidates = emptyMap(),
+            aiParsedSubTasks = emptyMap(),
+            aiInitialReminders = emptyMap(),
+            aiOriginalTaskSnapshots = emptyMap()
         )
         if (pendingFiles.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -2101,6 +2254,9 @@ data class HomeUiState(
     val aiParsedTasks: List<Task> = emptyList(),
     val aiParsedComponents: Map<Int, List<com.litetask.app.data.model.TaskComponent>> = emptyMap(), // AI 解析生成的组件（如地图）
     val aiRouteCandidates: Map<Int, List<com.litetask.app.data.model.AMapRouteData>> = emptyMap(), // AI 目的地多候选列表
+    val aiParsedSubTasks: Map<Int, List<String>> = emptyMap(), // AI 自动拆解的子任务步骤
+    val aiInitialReminders: Map<Int, List<com.litetask.app.data.model.ReminderConfig>> = emptyMap(), // AI 预配置的提醒列表
+    val aiOriginalTaskSnapshots: Map<Long, Task> = emptyMap(), // Agent 修改已有任务前的原始快照
     val recognizedText: String = "",        // 实时识别的文字
     val finalRecognizedText: String = "",   // 最终识别结果
     val recordingState: com.litetask.app.util.RecordingState = com.litetask.app.util.RecordingState.IDLE,

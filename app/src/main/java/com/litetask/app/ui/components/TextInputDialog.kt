@@ -36,6 +36,7 @@ import coil.compose.AsyncImage
 fun TextInputDialog(
     onDismiss: () -> Unit,
     onAnalyze: (String, List<android.net.Uri>) -> Unit,
+    onCancelAnalyze: () -> Unit = {},
     isAnalyzing: Boolean = false,
     agentStatus: String = "",
     agentLogs: List<String> = emptyList(),
@@ -90,9 +91,12 @@ fun TextInputDialog(
             color = MaterialTheme.colorScheme.surfaceContainerLow // MD3 全屏背景
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 1. 顶部关闭按钮
+                // 1. 顶部关闭按钮（分析中点击时同步中止 AI 任务）
                 IconButton(
-                    onClick = { if (!isAnalyzing) onDismiss() },
+                    onClick = {
+                        if (isAnalyzing) onCancelAnalyze()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = 24.dp)
@@ -289,15 +293,16 @@ fun TextInputDialog(
                 }
 
                 // 3. 底部分析按钮
-                Box(
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            bottom = 48.dp,
+                            bottom = 36.dp,
                             start = 32.dp,
                             end = 32.dp
                         )
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Button(
                         onClick = { 
@@ -364,6 +369,19 @@ fun TextInputDialog(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (isAnalyzing) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = onCancelAnalyze,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "取消分析",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
