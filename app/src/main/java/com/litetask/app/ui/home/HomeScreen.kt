@@ -926,15 +926,20 @@ fun HomeScreen(
             // 文字输入对话框
             if (showTextInputDialog) {
                 TextInputDialog(
-                    onDismiss = { 
+                    onDismiss = {
                         if (!uiState.isAnalyzing) {
-                            showTextInputDialog = false 
+                            showTextInputDialog = false
                             initialTextForDialog = ""
                         }
                     },
                     onAnalyze = { text, uri ->
                         viewModel.analyzeTextInput(text, uri)
                         // 不立即关闭，等分析完成后通过 LaunchedEffect 关闭
+                    },
+                    onCancelAnalyze = {
+                        viewModel.cancelAiAnalysis()
+                        showTextInputDialog = false
+                        initialTextForDialog = ""
                     },
                     isAnalyzing = uiState.isAnalyzing,
                     agentStatus = uiState.agentStatus,
@@ -1153,6 +1158,7 @@ fun HomeScreen(
                     onDismiss = { viewModel.cancelRecording() },
                     onStopRecording = { viewModel.finishRecording() }, // 停止录音，进入确认状态
                     onFinish = { editedText -> viewModel.finishRecordingWithText(editedText) }, // 确认添加
+                    onCancelAnalyze = { viewModel.cancelAiAnalysis() },
                     recognizedText = uiState.recognizedText,
                     recordingDuration = recordingDuration,
                     isPlaying = uiState.recordingState == com.litetask.app.util.RecordingState.PLAYING,
@@ -1163,11 +1169,58 @@ fun HomeScreen(
                 )
             }
 
+            // 外部分享/快捷入口触发 AI 分析时的全局进度遮罩（可随时取消）
+            if (uiState.isAnalyzing && !showTextInputDialog && !showVoiceDialog) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = {},
+                    properties = androidx.compose.ui.window.DialogProperties(
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = false
+                    )
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp)
+                            ) {
+                                com.litetask.app.ui.components.AgentThinkingOverlay(
+                                    visible = true,
+                                    status = uiState.agentStatus,
+                                    logs = uiState.agentLogs,
+                                    subtitle = "正在解析文本、位置、提醒与子任务",
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.cancelAiAnalysis() },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("取消分析")
+                            }
+                        }
+                    }
+                }
+            }
+
             if (uiState.showAiResult) {
                 TaskConfirmationSheet(
                     tasks = uiState.aiParsedTasks,
                     onDismiss = { viewModel.dismissAiResult() },
-                    onConfirm = { tasks, reminders, components -> viewModel.confirmAddTasksWithReminders(tasks, reminders, components) },
+                    onConfirm = { tasks, reminders, components, subTasks ->
+                        viewModel.confirmAddTasksWithReminders(tasks, reminders, components, subTasks)
+                    },
                     onEditTask = { index, task -> viewModel.updateAiParsedTask(index, task) },
                     onDeleteTask = { index -> viewModel.deleteAiParsedTask(index) },
                     amapKey = amapKey,
@@ -1178,6 +1231,9 @@ fun HomeScreen(
                     availableCategories = categories,
                     initialComponents = uiState.aiParsedComponents,
                     routeCandidates = uiState.aiRouteCandidates,
+                    initialReminders = uiState.aiInitialReminders,
+                    initialSubTasks = uiState.aiParsedSubTasks,
+                    originalTasks = uiState.aiOriginalTaskSnapshots,
                     onSelectRouteCandidate = { index, chosen -> viewModel.selectAiRouteCandidate(index, chosen) }
                 )
             }

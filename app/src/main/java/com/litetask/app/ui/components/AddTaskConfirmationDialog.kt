@@ -79,7 +79,12 @@ private object ConfirmTaskColors {
 fun TaskConfirmationSheet(
     tasks: List<Task>,
     onDismiss: () -> Unit,
-    onConfirm: (List<Task>, Map<Int, List<com.litetask.app.data.model.ReminderConfig>>, Map<Int, List<com.litetask.app.data.model.TaskComponent>>) -> Unit,
+    onConfirm: (
+        List<Task>,
+        Map<Int, List<com.litetask.app.data.model.ReminderConfig>>,
+        Map<Int, List<com.litetask.app.data.model.TaskComponent>>,
+        Map<Int, List<String>>
+    ) -> Unit,
     onEditTask: (Int, Task) -> Unit = { _, _ -> },
     onDeleteTask: (Int) -> Unit = {},
     amapKey: String? = null,
@@ -90,6 +95,9 @@ fun TaskConfirmationSheet(
     availableCategories: List<Category> = emptyList(),
     initialComponents: Map<Int, List<com.litetask.app.data.model.TaskComponent>> = emptyMap(),
     routeCandidates: Map<Int, List<com.litetask.app.data.model.AMapRouteData>> = emptyMap(),
+    initialReminders: Map<Int, List<com.litetask.app.data.model.ReminderConfig>> = emptyMap(),
+    initialSubTasks: Map<Int, List<String>> = emptyMap(),
+    originalTasks: Map<Long, Task> = emptyMap(),
     onSelectRouteCandidate: ((Int, com.litetask.app.data.model.AMapRouteData) -> Unit)? = null
 ) {
     val extendedColors = LocalExtendedColors.current
@@ -101,9 +109,10 @@ fun TaskConfirmationSheet(
     // 内部管理任务列表状态
     var taskList by remember(tasks) { mutableStateOf(tasks) }
     
-    // 存储每个任务的提醒和组件配置
-    var taskReminders by remember { mutableStateOf<Map<Int, List<com.litetask.app.data.model.ReminderConfig>>>(emptyMap()) }
+    // 存储每个任务的提醒、子任务与组件草稿配置
+    var taskReminders by remember(initialReminders) { mutableStateOf(initialReminders) }
     var taskComponents by remember(initialComponents) { mutableStateOf(initialComponents) }
+    var taskSubTasks by remember(initialSubTasks) { mutableStateOf(initialSubTasks) }
     
     // 编辑对话框状态
     var showEditDialog by remember { mutableStateOf(false) }
@@ -258,8 +267,21 @@ fun TaskConfirmationSheet(
                                 itemsIndexed(taskList, key = { index, task -> "${task.title}_$index" }) { index, task ->
                                     SwipeableTaskCard(
                                         task = task,
+                                        originalTask = originalTasks[task.id],
                                         components = taskComponents[index] ?: emptyList(),
                                         routeCandidates = routeCandidates[index].orEmpty(),
+                                        reminders = taskReminders[index].orEmpty(),
+                                        subTasks = taskSubTasks[index].orEmpty(),
+                                        onRemindersChange = { updated ->
+                                            taskReminders = taskReminders.toMutableMap().apply {
+                                                if (updated.isEmpty()) put(index, emptyList()) else put(index, updated)
+                                            }
+                                        },
+                                        onSubTasksChange = { updated ->
+                                            taskSubTasks = taskSubTasks.toMutableMap().apply {
+                                                if (updated.isEmpty()) remove(index) else put(index, updated)
+                                            }
+                                        },
                                         onSelectRouteCandidate = { candidate ->
                                             val updatedList = (taskComponents[index] ?: emptyList()).map { comp ->
                                                 if (comp is com.litetask.app.data.model.TaskComponent.AMapComponent) {
@@ -279,22 +301,9 @@ fun TaskConfirmationSheet(
                                         },
                                         onDelete = {
                                             taskList = taskList.toMutableList().apply { removeAt(index) }
-                                            taskReminders = buildMap {
-                                                taskReminders.forEach { (k, v) ->
-                                                    when {
-                                                        k < index -> put(k, v)
-                                                        k > index -> put(k - 1, v)
-                                                    }
-                                                }
-                                            }
-                                            taskComponents = buildMap {
-                                                taskComponents.forEach { (k, v) ->
-                                                    when {
-                                                        k < index -> put(k, v)
-                                                        k > index -> put(k - 1, v)
-                                                    }
-                                                }
-                                            }
+                                            taskReminders = reindexDraftMap(taskReminders, index)
+                                            taskComponents = reindexDraftMap(taskComponents, index)
+                                            taskSubTasks = reindexDraftMap(taskSubTasks, index)
                                             onDeleteTask(index)
                                         }
                                     )
@@ -308,7 +317,7 @@ fun TaskConfirmationSheet(
                             onDismiss = { closeSheet() },
                             onConfirm = {
                                 if (taskList.isNotEmpty()) {
-                                    onConfirm(taskList, taskReminders, taskComponents)
+                                    onConfirm(taskList, taskReminders, taskComponents, taskSubTasks)
                                 }
                             }
                         )
@@ -507,8 +516,13 @@ private fun OriginalVoiceCard(voiceText: String) {
 @Composable
 private fun SwipeableTaskCard(
     task: Task,
+    originalTask: Task? = null,
     components: List<com.litetask.app.data.model.TaskComponent> = emptyList(),
     routeCandidates: List<com.litetask.app.data.model.AMapRouteData> = emptyList(),
+    reminders: List<com.litetask.app.data.model.ReminderConfig> = emptyList(),
+    subTasks: List<String> = emptyList(),
+    onRemindersChange: (List<com.litetask.app.data.model.ReminderConfig>) -> Unit = {},
+    onSubTasksChange: (List<String>) -> Unit = {},
     onSelectRouteCandidate: ((com.litetask.app.data.model.AMapRouteData) -> Unit)? = null,
     availableCategories: List<Category> = emptyList(),
     onEdit: () -> Unit,
@@ -573,8 +587,13 @@ private fun SwipeableTaskCard(
         ) {
             AITaskCard(
                 task = task,
+                originalTask = originalTask,
                 components = components,
                 routeCandidates = routeCandidates,
+                reminders = reminders,
+                subTasks = subTasks,
+                onRemindersChange = onRemindersChange,
+                onSubTasksChange = onSubTasksChange,
                 onSelectRouteCandidate = onSelectRouteCandidate,
                 availableCategories = availableCategories
             )
@@ -599,8 +618,13 @@ private fun SwipeActionIcon(icon: ImageVector, color: Color, onClick: () -> Unit
 @Composable
 private fun AITaskCard(
     task: Task,
+    originalTask: Task? = null,
     components: List<com.litetask.app.data.model.TaskComponent> = emptyList(),
     routeCandidates: List<com.litetask.app.data.model.AMapRouteData> = emptyList(),
+    reminders: List<com.litetask.app.data.model.ReminderConfig> = emptyList(),
+    subTasks: List<String> = emptyList(),
+    onRemindersChange: (List<com.litetask.app.data.model.ReminderConfig>) -> Unit = {},
+    onSubTasksChange: (List<String>) -> Unit = {},
     onSelectRouteCandidate: ((com.litetask.app.data.model.AMapRouteData) -> Unit)? = null,
     availableCategories: List<Category> = emptyList()
 ) {
@@ -762,39 +786,21 @@ private fun AITaskCard(
                     )
                 }
 
-//                // 地理位置详情 (AI 识别或周边搜索结果)
-//                if (!task.parsedDestination.isNullOrBlank()) {
-//                    Spacer(modifier = Modifier.height(10.dp))
-//                    Surface(
-//                        color = primaryColor.copy(alpha = 0.05f),
-//                        shape = RoundedCornerShape(12.dp),
-//                        border = androidx.compose.foundation.BorderStroke(1.dp, primaryColor.copy(alpha = 0.15f)),
-//                        modifier = Modifier.fillMaxWidth()
-//                    ) {
-//                        Row(
-//                            verticalAlignment = Alignment.CenterVertically,
-//                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-//                        ) {
-//                            Icon(
-//                                imageVector = Icons.Rounded.Place,
-//                                contentDescription = null,
-//                                tint = primaryColor,
-//                                modifier = Modifier.size(16.dp)
-//                            )
-//                            Spacer(modifier = Modifier.width(8.dp))
-//                            Text(
-//                                text = task.parsedDestination!!,
-//                                style = MaterialTheme.typography.bodySmall.copy(
-//                                    fontWeight = FontWeight.Medium,
-//                                    letterSpacing = 0.2.sp
-//                                ),
-//                                color = extendedColors.textPrimary.copy(alpha = 0.9f),
-//                                maxLines = 1,
-//                                overflow = TextOverflow.Ellipsis
-//                            )
-//                        }
-//                    }
-//                }
+                // 若属于 Agent 修改已有任务且起止时间有变动，高亮前后时间对比
+                if (originalTask != null && (originalTask.startTime != task.startTime || originalTask.deadline != task.deadline)) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "原计划: ${formatSmartTime(originalTask.startTime, originalTask.deadline)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
                 // Task Components Tags
                 if (components.isNotEmpty()) {
@@ -805,6 +811,157 @@ private fun AITaskCard(
                         maxVisible = Int.MAX_VALUE,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                // AI 自动识别/路线预配置的提醒标签（可一键移除）
+                if (reminders.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        reminders.forEachIndexed { rIdx, reminderConfig ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = reminderConfig.generateLabel(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "移除提醒",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                                        modifier = Modifier
+                                            .padding(start = 4.dp)
+                                            .size(15.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                onRemindersChange(reminders.filterIndexed { i, _ -> i != rIdx })
+                                            }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // AI 识别阶段自动拆解的子任务步骤（可查看/删减/补充）
+                if (subTasks.isNotEmpty()) {
+                    var isAddingSubTask by remember { mutableStateOf(false) }
+                    var draftStepText by remember { mutableStateOf("") }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Checklist,
+                                        contentDescription = null,
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "已拆解 ${subTasks.size} 个子任务",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = extendedColors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = if (isAddingSubTask) "收起" else "+ 添加",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryColor,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { isAddingSubTask = !isAddingSubTask }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            subTasks.forEachIndexed { sIdx, step ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${sIdx + 1}. $step",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extendedColors.textSecondary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "删除子任务",
+                                        tint = extendedColors.textTertiary,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                onSubTasksChange(subTasks.filterIndexed { i, _ -> i != sIdx })
+                                            }
+                                    )
+                                }
+                            }
+                            if (isAddingSubTask) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = draftStepText,
+                                        onValueChange = { draftStepText = it },
+                                        placeholder = { Text("输入新步骤...", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val clean = draftStepText.trim()
+                                            if (clean.isNotEmpty()) {
+                                                onSubTasksChange(subTasks + clean)
+                                                draftStepText = ""
+                                                isAddingSubTask = false
+                                            }
+                                        },
+                                        enabled = draftStepText.isNotBlank(),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("确定", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // AI 识别多候选地点切换栏
@@ -961,6 +1118,15 @@ private fun formatSmartTime(start: Long, end: Long): String {
 private fun calculateDurationInHours(task: Task): Float {
     val durationMillis = task.deadline - task.startTime
     return durationMillis / (1000f * 60 * 60)
+}
+
+private fun <T> reindexDraftMap(source: Map<Int, T>, removedIndex: Int): Map<Int, T> = buildMap {
+    source.forEach { (k, v) ->
+        when {
+            k < removedIndex -> put(k, v)
+            k > removedIndex -> put(k - 1, v)
+        }
+    }
 }
 
 @Composable
