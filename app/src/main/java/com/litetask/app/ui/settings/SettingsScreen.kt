@@ -192,6 +192,8 @@ fun SettingsScreen(
     var isAiDestinationEnabled by remember { mutableStateOf(false) }
     var isLocationFootprintEnabled by remember { mutableStateOf(true) }
     var isAiAgentEnabled by remember { mutableStateOf(false) }
+    var isAiAutoSubTasksEnabled by remember { mutableStateOf(false) }
+    var isAiAutoRemindersEnabled by remember { mutableStateOf(true) }
     
     // ========== 分类管理状态 ==========
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -261,6 +263,8 @@ fun SettingsScreen(
         isAiDestinationEnabled = viewModel.isAiDestinationEnabled()
         isLocationFootprintEnabled = viewModel.isLocationFootprintEnabled()
         isAiAgentEnabled = viewModel.isAiAgentEnabled()
+        isAiAutoSubTasksEnabled = viewModel.isAiAutoSubTasksEnabled()
+        isAiAutoRemindersEnabled = viewModel.isAiAutoRemindersEnabled()
         
         // 加载语音识别凭证
         val savedCredentials = viewModel.getSpeechCredentials(selectedSpeechProvider)
@@ -731,31 +735,42 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // Agent 模式开关
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.enable_ai_agent),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.enable_ai_agent_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            AiFeatureToggleRow(
+                                title = stringResource(R.string.enable_ai_agent),
+                                description = stringResource(R.string.enable_ai_agent_desc),
+                                checked = isAiAgentEnabled,
+                                onCheckedChange = { checked ->
+                                    isAiAgentEnabled = checked
+                                    viewModel.setAiAgentEnabled(checked)
                                 }
-                                Switch(
-                                    checked = isAiAgentEnabled,
-                                    onCheckedChange = { checked ->
-                                        isAiAgentEnabled = checked
-                                        viewModel.setAiAgentEnabled(checked)
-                                    }
-                                )
-                            }
+                            )
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // 自动拆解子任务开关
+                            AiFeatureToggleRow(
+                                title = stringResource(R.string.enable_ai_auto_subtasks),
+                                description = stringResource(R.string.enable_ai_auto_subtasks_desc),
+                                checked = isAiAutoSubTasksEnabled,
+                                onCheckedChange = { checked ->
+                                    isAiAutoSubTasksEnabled = checked
+                                    viewModel.setAiAutoSubTasksEnabled(checked)
+                                }
+                            )
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // 自动配置提醒开关
+                            AiFeatureToggleRow(
+                                title = stringResource(R.string.enable_ai_auto_reminders),
+                                description = stringResource(R.string.enable_ai_auto_reminders_desc),
+                                checked = isAiAutoRemindersEnabled,
+                                onCheckedChange = { checked ->
+                                    isAiAutoRemindersEnabled = checked
+                                    viewModel.setAiAutoRemindersEnabled(checked)
+                                }
+                            )
+
                         }
 
                         // ========== 语音识别配置卡片 ==========
@@ -1343,7 +1358,7 @@ private fun UserPreferencesCard(
         Spacer(modifier = Modifier.height(20.dp))
         
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        
+
         Spacer(modifier = Modifier.height(16.dp))
         
         // 甘特视图默认时间粒度设置
@@ -2292,5 +2307,40 @@ private fun CategoryEditor(
                 Text("保存")
             }
         }
+    }
+}
+
+@Composable
+private fun AiFeatureToggleRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }

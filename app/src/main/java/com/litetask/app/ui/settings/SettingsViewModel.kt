@@ -66,6 +66,12 @@ class SettingsViewModel @Inject constructor(
     
     fun isAiAgentEnabled(): Boolean = preferenceManager.isAiAgentEnabled()
     fun setAiAgentEnabled(enabled: Boolean) = preferenceManager.setAiAgentEnabled(enabled)
+
+    fun isAiAutoSubTasksEnabled(): Boolean = preferenceManager.isAiAutoSubTasksEnabled()
+    fun setAiAutoSubTasksEnabled(enabled: Boolean) = preferenceManager.setAiAutoSubTasksEnabled(enabled)
+
+    fun isAiAutoRemindersEnabled(): Boolean = preferenceManager.isAiAutoRemindersEnabled()
+    fun setAiAutoRemindersEnabled(enabled: Boolean) = preferenceManager.setAiAutoRemindersEnabled(enabled)
     
     fun getSupportedAiProviders(): List<Pair<String, String>> {
         return aiProviderFactory.getSupportedProviders()
