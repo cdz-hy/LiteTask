@@ -166,49 +166,31 @@ class HomeViewModel @Inject constructor(
     val categories: StateFlow<List<Category>> = categoryRepository.getAllCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val mergeTimelineExpiredTasksFlow: StateFlow<Boolean> = preferenceManager.mergeTimelineExpiredTasksFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            preferenceManager.isTimelineExpiredMerged()
+        )
+
     /**
      * 合并后的 Timeline 列表
-     * 
-     * 结构：[未完成任务] + [已过期任务] + [已完成任务分隔线] + [前20条已完成任务] + [更多已完成任务] + [加载指示器]
+     *
+     * 默认结构：[未完成未过期] + [已过期分隔线] + [未完成已过期] + [已完成分隔线] + [已完成]
+     * 开启列表合并排序后：[全部未完成(置顶与时间统一排序)] + [已完成分隔线] + [已完成]
      */
     val timelineItems: StateFlow<List<TimelineItem>> = combine(
         _allDisplayTasks,
         _additionalHistoryTasks,
-        _isLoadingHistory
-    ) { allTasks, additionalHistory, isLoading ->
-        buildList {
-            // 分离不同状态的任务
-            val activeTasks = allTasks.filter { !it.task.isDone && !it.task.isExpired }
-            val expiredTasks = allTasks.filter { !it.task.isDone && it.task.isExpired }
-            val completedTasks = allTasks.filter { it.task.isDone }
-            
-            // 1. 未完成任务（置顶优先，不显示置顶头部）
-            addAll(activeTasks.map { TimelineItem.TaskItem(it) })
-            
-            // 2. 已过期任务
-            if (expiredTasks.isNotEmpty()) {
-                add(TimelineItem.ExpiredHeader)
-                addAll(expiredTasks.map { TimelineItem.TaskItem(it) })
-            }
-            
-            // 3. 已完成任务
-            if (completedTasks.isNotEmpty() || additionalHistory.isNotEmpty()) {
-                add(TimelineItem.HistoryHeader)
-                addAll(completedTasks.map { TimelineItem.TaskItem(it) })
-                
-                // 核心修复：过滤掉已经在主流（前20条）中出现的已完成任务，避免分页加载时的 ID 重复导致 UI 异常或崩溃
-                // 同时确保数据一致性：只有真正的已完成任务才会出现在历史区域
-                val completedIds = completedTasks.map { it.task.id }.toSet()
-                val distinctAdditional = additionalHistory.filter { 
-                    it.task.id !in completedIds && it.task.isDone // 双重检查：确保是已完成任务
-                }
-                
-                addAll(distinctAdditional.map { TimelineItem.TaskItem(it) })
-            }
-            
-            // 4. 加载指示器
-            if (isLoading) add(TimelineItem.Loading)
-        }
+        _isLoadingHistory,
+        mergeTimelineExpiredTasksFlow
+    ) { allTasks, additionalHistory, isLoading, mergeExpiredWithActive ->
+        TimelineListSupport.buildTimelineItems(
+            allTasks = allTasks,
+            additionalHistory = additionalHistory,
+            isLoading = isLoading,
+            mergeExpiredWithActive = mergeExpiredWithActive
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // ==================== 高德地图与界面偏好配置 ====================

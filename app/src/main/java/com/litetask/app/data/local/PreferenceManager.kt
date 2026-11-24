@@ -65,6 +65,13 @@ class PreferenceManager @Inject constructor(
         sharedPrefs.getBoolean(KEY_SHOW_TIMELINE_SEARCH_BAR, true)
     }
 
+    /**
+     * 列表视图是否将未完成（已过期与未过期）任务合并排序 Flow
+     */
+    val mergeTimelineExpiredTasksFlow: Flow<Boolean> = preferenceFlow(KEY_MERGE_TIMELINE_EXPIRED_TASKS) { sharedPrefs ->
+        sharedPrefs.getBoolean(KEY_MERGE_TIMELINE_EXPIRED_TASKS, false)
+    }
+
     companion object {
         // AI 相关
         private const val KEY_API_KEY = "api_key"
@@ -91,6 +98,7 @@ class PreferenceManager @Inject constructor(
         private const val KEY_DEFAULT_FAB_ACTION = "default_fab_action"
         private const val KEY_DEFAULT_HOME_VIEW = "default_home_view"
         private const val KEY_SHOW_TIMELINE_SEARCH_BAR = "show_timeline_search_bar"
+        private const val KEY_MERGE_TIMELINE_EXPIRED_TASKS = "merge_timeline_expired_tasks"
         const val DEFAULT_FAB_ACTION = "voice"  // voice, text, manual
         const val DEFAULT_HOME_VIEW = "timeline"  // timeline, gantt, deadline
         
@@ -470,6 +478,20 @@ class PreferenceManager @Inject constructor(
      */
     fun setTimelineSearchBarVisible(visible: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_TIMELINE_SEARCH_BAR, visible).apply()
+    }
+
+    /**
+     * 列表视图是否将未完成的已过期任务与未过期任务合并统一排序（默认 false，单独分组展示）
+     */
+    fun isTimelineExpiredMerged(): Boolean {
+        return prefs.getBoolean(KEY_MERGE_TIMELINE_EXPIRED_TASKS, false)
+    }
+
+    /**
+     * 设置列表视图是否将未完成的已过期任务与未过期任务合并排序
+     */
+    fun setTimelineExpiredMerged(merged: Boolean) {
+        prefs.edit().putBoolean(KEY_MERGE_TIMELINE_EXPIRED_TASKS, merged).apply()
     }
     
     /**

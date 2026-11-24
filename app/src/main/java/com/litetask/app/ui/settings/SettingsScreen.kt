@@ -1202,6 +1202,8 @@ private fun UserPreferencesCard(
     var selectedHomeView by remember { mutableStateOf(viewModel.getDefaultHomeView()) }
     // 列表页顶部搜索框显示开关
     var showTimelineSearchBar by remember { mutableStateOf(viewModel.isTimelineSearchBarVisible()) }
+    // 列表页未完成任务合并排序开关
+    var mergeTimelineExpiredTasks by remember { mutableStateOf(viewModel.isTimelineExpiredMerged()) }
     // 甘特视图默认时间粒度
     var selectedGanttMode by remember { mutableStateOf(viewModel.getGanttDefaultMode()) }
     // 截止视图时间范围
@@ -1372,6 +1374,20 @@ private fun UserPreferencesCard(
             onCheckedChange = {
                 showTimelineSearchBar = it
                 viewModel.setTimelineSearchBarVisible(it)
+            }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 列表视图未完成任务（已过期与未过期）合并排序开关
+        SwitchItem(
+            icon = Icons.AutoMirrored.Filled.List,
+            title = "列表合并排列已过期与未过期任务",
+            description = "开启后，列表页取消“已过期”分组，所有未完成任务统一按置顶与时间排序（仅限列表视图）",
+            checked = mergeTimelineExpiredTasks,
+            onCheckedChange = {
+                mergeTimelineExpiredTasks = it
+                viewModel.setTimelineExpiredMerged(it)
             }
         )
 

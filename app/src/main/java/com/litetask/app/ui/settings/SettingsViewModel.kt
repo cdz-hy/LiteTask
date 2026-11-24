@@ -316,6 +316,16 @@ class SettingsViewModel @Inject constructor(
      * 设置首页列表顶部搜索框是否显示
      */
     fun setTimelineSearchBarVisible(visible: Boolean) = preferenceManager.setTimelineSearchBarVisible(visible)
+
+    /**
+     * 获取列表视图是否合并排列已过期与未过期的未完成任务
+     */
+    fun isTimelineExpiredMerged(): Boolean = preferenceManager.isTimelineExpiredMerged()
+
+    /**
+     * 设置列表视图是否合并排列已过期与未过期的未完成任务
+     */
+    fun setTimelineExpiredMerged(merged: Boolean) = preferenceManager.setTimelineExpiredMerged(merged)
     
     /**
      * 获取紧急任务时间范围（小时）
