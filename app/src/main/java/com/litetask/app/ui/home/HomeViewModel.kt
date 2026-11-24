@@ -211,10 +211,17 @@ class HomeViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // ==================== 高德地图配置 ====================
+    // ==================== 高德地图与界面偏好配置 ====================
     
     val amapKey: StateFlow<String?> = preferenceManager.amapKeyFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), preferenceManager.getAMapKey())
+
+    val showTimelineSearchBar: StateFlow<Boolean> = preferenceManager.showTimelineSearchBarFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            preferenceManager.isTimelineSearchBarVisible()
+        )
 
     val frequentLocations: StateFlow<List<com.litetask.app.data.model.UserLocationEntity>> =
         userLocationDao.getAllLocationsFlow()

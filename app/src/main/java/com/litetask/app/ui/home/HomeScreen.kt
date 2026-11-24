@@ -137,6 +137,7 @@ fun HomeScreen(
     // ViewModel 数据流
     val todayTasks by viewModel.tasks.collectAsState()
     val amapKey by viewModel.amapKey.collectAsState() // Collect AMap Key
+    val showTimelineSearchBar by viewModel.showTimelineSearchBar.collectAsState()
     val amapRouteActions = rememberAMapRouteActions(viewModel)
     val timelineItems by viewModel.timelineItems.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
@@ -774,7 +775,8 @@ fun HomeScreen(
                         },
                         onToggleDone = { viewModel.toggleTaskDone(it) },
                         onLoadMore = { viewModel.loadMoreHistory() },
-                        onSearchClick = { onNavigateToSearch() }
+                        onSearchClick = { onNavigateToSearch() },
+                        showSearchBarSetting = showTimelineSearchBar
                     )
                     "gantt" -> GanttView(
                         taskComposites = ganttTasks,

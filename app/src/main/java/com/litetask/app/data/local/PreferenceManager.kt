@@ -58,6 +58,13 @@ class PreferenceManager @Inject constructor(
         sharedPrefs.getString(KEY_AMAP_KEY, null)
     }
 
+    /**
+     * 首页列表视图顶部搜索栏显示开关 Flow
+     */
+    val showTimelineSearchBarFlow: Flow<Boolean> = preferenceFlow(KEY_SHOW_TIMELINE_SEARCH_BAR) { sharedPrefs ->
+        sharedPrefs.getBoolean(KEY_SHOW_TIMELINE_SEARCH_BAR, true)
+    }
+
     companion object {
         // AI 相关
         private const val KEY_API_KEY = "api_key"
@@ -83,6 +90,7 @@ class PreferenceManager @Inject constructor(
         // 用户偏好相关
         private const val KEY_DEFAULT_FAB_ACTION = "default_fab_action"
         private const val KEY_DEFAULT_HOME_VIEW = "default_home_view"
+        private const val KEY_SHOW_TIMELINE_SEARCH_BAR = "show_timeline_search_bar"
         const val DEFAULT_FAB_ACTION = "voice"  // voice, text, manual
         const val DEFAULT_HOME_VIEW = "timeline"  // timeline, gantt, deadline
         
@@ -448,6 +456,20 @@ class PreferenceManager @Inject constructor(
      */
     fun setDefaultHomeView(view: String) {
         prefs.edit().putString(KEY_DEFAULT_HOME_VIEW, view).apply()
+    }
+
+    /**
+     * 首页列表视图是否显示顶部搜索框（默认显示）
+     */
+    fun isTimelineSearchBarVisible(): Boolean {
+        return prefs.getBoolean(KEY_SHOW_TIMELINE_SEARCH_BAR, true)
+    }
+
+    /**
+     * 设置首页列表视图是否显示顶部搜索框
+     */
+    fun setTimelineSearchBarVisible(visible: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_TIMELINE_SEARCH_BAR, visible).apply()
     }
     
     /**

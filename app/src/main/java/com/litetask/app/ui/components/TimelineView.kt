@@ -98,6 +98,7 @@ fun TimelineView(
     onToggleDone: (Task) -> Unit = {},
     onLoadMore: () -> Unit,
     onSearchClick: () -> Unit = {},
+    showSearchBarSetting: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -145,9 +146,13 @@ fun TimelineView(
         }
     }
 
-    // 搜索栏显示控制：上滑或位于顶部时显示，下滑时隐藏
-    var showSearchBar by remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
+    // 搜索栏显示控制：受设置门控，开启时上滑或位于顶部显示、下滑隐藏
+    var showSearchBar by remember(showSearchBarSetting) { mutableStateOf(showSearchBarSetting) }
+    LaunchedEffect(listState, showSearchBarSetting) {
+        if (!showSearchBarSetting) {
+            showSearchBar = false
+            return@LaunchedEffect
+        }
         var prevIndex = listState.firstVisibleItemIndex
         var prevOffset = listState.firstVisibleItemScrollOffset
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
@@ -182,9 +187,9 @@ fun TimelineView(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // 搜索框 (可点击，支持上滑唤出 / 下滑收起动画)
+        // 搜索框 (可点击，受设置开关控制，并支持上滑唤出 / 下滑收起动画)
         androidx.compose.animation.AnimatedVisibility(
-            visible = showSearchBar,
+            visible = showSearchBarSetting && showSearchBar,
             enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
         ) {
@@ -235,7 +240,10 @@ fun TimelineView(
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = 100.dp),
+                contentPadding = PaddingValues(
+                    top = if (showSearchBarSetting) 0.dp else 8.dp,
+                    bottom = 100.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             items(

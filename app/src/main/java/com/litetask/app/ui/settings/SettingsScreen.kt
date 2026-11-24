@@ -1200,6 +1200,8 @@ private fun UserPreferencesCard(
     var selectedFabAction by remember { mutableStateOf(viewModel.getDefaultFabAction()) }
     // 默认首页视图
     var selectedHomeView by remember { mutableStateOf(viewModel.getDefaultHomeView()) }
+    // 列表页顶部搜索框显示开关
+    var showTimelineSearchBar by remember { mutableStateOf(viewModel.isTimelineSearchBarVisible()) }
     // 甘特视图默认时间粒度
     var selectedGanttMode by remember { mutableStateOf(viewModel.getGanttDefaultMode()) }
     // 截止视图时间范围
@@ -1357,6 +1359,24 @@ private fun UserPreferencesCard(
         
         Spacer(modifier = Modifier.height(20.dp))
         
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 列表首页顶部搜索栏开关
+        SwitchItem(
+            icon = Icons.Default.Search,
+            title = "列表顶部显示搜索框",
+            description = "关闭后可隐藏列表页顶部的搜索栏，仍可通过右上角图标搜索",
+            checked = showTimelineSearchBar,
+            onCheckedChange = {
+                showTimelineSearchBar = it
+                viewModel.setTimelineSearchBarVisible(it)
+            }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         Spacer(modifier = Modifier.height(16.dp))

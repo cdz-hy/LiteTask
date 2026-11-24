@@ -306,6 +306,16 @@ class SettingsViewModel @Inject constructor(
      * 设置默认首页视图
      */
     fun setDefaultHomeView(view: String) = preferenceManager.setDefaultHomeView(view)
+
+    /**
+     * 获取首页列表顶部搜索框是否显示
+     */
+    fun isTimelineSearchBarVisible(): Boolean = preferenceManager.isTimelineSearchBarVisible()
+
+    /**
+     * 设置首页列表顶部搜索框是否显示
+     */
+    fun setTimelineSearchBarVisible(visible: Boolean) = preferenceManager.setTimelineSearchBarVisible(visible)
     
     /**
      * 获取紧急任务时间范围（小时）
