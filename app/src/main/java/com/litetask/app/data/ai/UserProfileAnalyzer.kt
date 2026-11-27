@@ -22,10 +22,22 @@ import com.litetask.app.data.model.TaskComponent
 import com.litetask.app.data.model.TaskComponentEntity
 import com.litetask.app.data.model.TaskDetailComposite
 import com.litetask.app.data.model.UserProfileHistoryEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.ZoneId
@@ -46,6 +58,19 @@ sealed class AnalysisStep {
     data class Error(val message: String) : AnalysisStep()
 }
 
+/**
+ * 个人画像单飞任务共享实时状态，供首页静默后台刷新与我的数据页面共用，避免重复发起并发分析。
+ */
+data class ProfileAnalysisLiveState(
+    val isAnalyzing: Boolean = false,
+    val isBackgroundAuto: Boolean = false,
+    val agentStatus: String = "",
+    val agentLogs: List<String> = emptyList(),
+    val previousProfile: UserProfileHistoryEntity? = null,
+    val completedResult: UserProfileHistoryEntity? = null,
+    val analysisError: String? = null
+)
+
 @Singleton
 class UserProfileAnalyzer @Inject constructor(
     private val aiProviderFactory: AIProviderFactory,
@@ -58,6 +83,174 @@ class UserProfileAnalyzer @Inject constructor(
     private val taskComponentDao: TaskComponentDao,
     private val userProfileDao: UserProfileDao
 ) {
+    private val analyzerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val coordinatorMutex = Mutex()
+    private var activeAnalysisJob: Job? = null
+
+    private val _liveState = MutableStateFlow(ProfileAnalysisLiveState())
+    val liveState: StateFlow<ProfileAnalysisLiveState> = _liveState.asStateFlow()
+
+    /**
+     * 检查并按周（>= 7 天或首次已有基础数据时）后台静默触发个人画像更新。
+     */
+    suspend fun triggerWeeklyAutoAnalysisIfNeeded(): Boolean = coordinatorMutex.withLock {
+        val now = System.currentTimeMillis()
+        val featureEnabled = preferenceManager.isAutoProfileAnalysisEnabled()
+        val hasValidConfig = preferenceManager.getAiConfigError() == null
+        val latestProfile = runCatching { userProfileDao.getLatestUserProfile() }.getOrNull()
+        val lastAttemptAt = preferenceManager.getLastAutoProfileAttemptAt()
+        val totalTaskCount = runCatching { taskDao.getAllTasks().first().size }.getOrDefault(0)
+        val alreadyRunning = activeAnalysisJob?.isActive == true || _liveState.value.isAnalyzing
+
+        val shouldRun = shouldTriggerWeeklyAutoAnalysis(
+            featureEnabled = featureEnabled,
+            hasValidAiConfig = hasValidConfig,
+            latestProfileCreatedAt = latestProfile?.createdAt,
+            lastAutoAttemptAt = lastAttemptAt,
+            totalTaskCount = totalTaskCount,
+            isAlreadyAnalyzing = alreadyRunning,
+            nowMillis = now
+        )
+        if (!shouldRun) return@withLock false
+
+        preferenceManager.setLastAutoProfileAttemptAt(now)
+        launchTrackedAnalysisLocked(isBackgroundAuto = true, previousSnapshot = latestProfile)
+        true
+    }
+
+    /**
+     * 手动发起个人画像分析；若后台已有进行中的分析则直接复用，避免重复请求。
+     * @return 若配置缺失返回错误文案，否则返回 null。
+     */
+    suspend fun requestManualAnalysis(previousSnapshot: UserProfileHistoryEntity?): String? =
+        coordinatorMutex.withLock {
+            if (activeAnalysisJob?.isActive == true || _liveState.value.isAnalyzing) {
+                return@withLock null
+            }
+            preferenceManager.getAiConfigError()?.let { return@withLock it }
+            val resolvedPrev = previousSnapshot ?: runCatching { userProfileDao.getLatestUserProfile() }.getOrNull()
+            launchTrackedAnalysisLocked(isBackgroundAuto = false, previousSnapshot = resolvedPrev)
+            null
+        }
+
+    fun cancelActiveAnalysis() {
+        activeAnalysisJob?.cancel()
+        activeAnalysisJob = null
+        _liveState.value = ProfileAnalysisLiveState()
+    }
+
+    fun clearTransientOutcome() {
+        if (_liveState.value.isAnalyzing) return
+        _liveState.update {
+            it.copy(
+                isBackgroundAuto = false,
+                agentStatus = "",
+                agentLogs = emptyList(),
+                completedResult = null,
+                analysisError = null
+            )
+        }
+    }
+
+    private fun appendLiveLog(line: String) {
+        val cleanLine = line.trim()
+        if (cleanLine.isEmpty()) return
+        _liveState.update { state ->
+            if (state.agentLogs.lastOrNull() == cleanLine) state
+            else state.copy(agentLogs = state.agentLogs + cleanLine)
+        }
+    }
+
+    private fun launchTrackedAnalysisLocked(
+        isBackgroundAuto: Boolean,
+        previousSnapshot: UserProfileHistoryEntity?
+    ) {
+        _liveState.value = ProfileAnalysisLiveState(
+            isAnalyzing = true,
+            isBackgroundAuto = isBackgroundAuto,
+            agentStatus = if (isBackgroundAuto) "正在后台自动更新个人画像..." else "正在准备画像分析数据...",
+            agentLogs = emptyList(),
+            previousProfile = previousSnapshot,
+            completedResult = null,
+            analysisError = null
+        )
+
+        activeAnalysisJob = analyzerScope.launch {
+            try {
+                val result = analyzeUserProfile { step ->
+                    when (step) {
+                        is AnalysisStep.Thinking -> {
+                            _liveState.update { it.copy(agentStatus = step.message) }
+                            appendLiveLog(step.message)
+                        }
+                        is AnalysisStep.CallingTool -> {
+                            _liveState.update { it.copy(agentStatus = step.description) }
+                            appendLiveLog(step.description)
+                        }
+                        is AnalysisStep.ToolResult -> {
+                            appendLiveLog("✓ ${step.summary}")
+                        }
+                        is AnalysisStep.Reasoning -> {
+                            _liveState.update { it.copy(agentStatus = "正在综合推理个人画像...") }
+                            appendLiveLog(step.content)
+                        }
+                        is AnalysisStep.Complete -> {
+                            _liveState.update { it.copy(agentStatus = "画像分析完成") }
+                            appendLiveLog("✓ 画像分析完成，已同步最新结果")
+                        }
+                        is AnalysisStep.Error -> {
+                            _liveState.update { it.copy(agentStatus = "分析中断") }
+                            appendLiveLog("× ${step.message}")
+                        }
+                    }
+                }
+
+                result.fold(
+                    onSuccess = { profile ->
+                        userProfileDao.insert(profile)
+                        _liveState.update {
+                            it.copy(
+                                isAnalyzing = false,
+                                agentStatus = "画像分析完成",
+                                completedResult = profile,
+                                analysisError = null
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        val errMsg = err.message ?: "AI分析失败"
+                        _liveState.update {
+                            it.copy(
+                                isAnalyzing = false,
+                                agentStatus = "分析失败",
+                                analysisError = errMsg
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                _liveState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        isBackgroundAuto = false,
+                        agentStatus = "",
+                        agentLogs = emptyList(),
+                        completedResult = null,
+                        analysisError = null
+                    )
+                }
+                throw e
+            } catch (e: Exception) {
+                _liveState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        agentStatus = "分析失败",
+                        analysisError = e.message ?: "AI分析失败"
+                    )
+                }
+            }
+        }
+    }
     
     data class ObjectiveStats(
         val completionRate: Double,
@@ -69,6 +262,27 @@ class UserProfileAnalyzer @Inject constructor(
 
     companion object {
         private const val WINDOW_30D_MS = 30L * 24 * 60 * 60 * 1000L
+        const val WEEKLY_REFRESH_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000L
+        const val AUTO_ATTEMPT_COOLDOWN_MS = 12L * 3600 * 1000L
+        const val MIN_TASKS_FOR_AUTO_PROFILE = 3
+
+        internal fun shouldTriggerWeeklyAutoAnalysis(
+            featureEnabled: Boolean,
+            hasValidAiConfig: Boolean,
+            latestProfileCreatedAt: Long?,
+            lastAutoAttemptAt: Long,
+            totalTaskCount: Int,
+            isAlreadyAnalyzing: Boolean,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (!featureEnabled || !hasValidAiConfig || isAlreadyAnalyzing) return false
+            if (totalTaskCount < MIN_TASKS_FOR_AUTO_PROFILE) return false
+            if (lastAutoAttemptAt > 0L && nowMillis - lastAutoAttemptAt < AUTO_ATTEMPT_COOLDOWN_MS) {
+                return false
+            }
+            if (latestProfileCreatedAt == null) return true
+            return nowMillis - latestProfileCreatedAt >= WEEKLY_REFRESH_INTERVAL_MS
+        }
         private val TRAVEL_KEYWORDS = listOf(
             "去", "出差", "出行", "导航", "路线", "打车", "地铁", "公交", "高铁", "火车", "航班", "机场", "骑行", "自驾", "步行"
         )
