@@ -72,6 +72,9 @@ class SettingsViewModel @Inject constructor(
 
     fun isAiAutoRemindersEnabled(): Boolean = preferenceManager.isAiAutoRemindersEnabled()
     fun setAiAutoRemindersEnabled(enabled: Boolean) = preferenceManager.setAiAutoRemindersEnabled(enabled)
+
+    fun isAutoProfileAnalysisEnabled(): Boolean = preferenceManager.isAutoProfileAnalysisEnabled()
+    fun setAutoProfileAnalysisEnabled(enabled: Boolean) = preferenceManager.setAutoProfileAnalysisEnabled(enabled)
     
     fun getSupportedAiProviders(): List<Pair<String, String>> {
         return aiProviderFactory.getSupportedProviders()

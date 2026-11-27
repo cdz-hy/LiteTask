@@ -301,6 +301,8 @@ class PreferenceManager @Inject constructor(
     private val KEY_ENABLE_AI_AGENT = "enable_ai_agent"
     private val KEY_ENABLE_AI_AUTO_SUBTASKS = "enable_ai_auto_subtasks"
     private val KEY_ENABLE_AI_AUTO_REMINDERS = "enable_ai_auto_reminders"
+    private val KEY_ENABLE_AUTO_PROFILE_ANALYSIS = "enable_auto_profile_analysis"
+    private val KEY_LAST_AUTO_PROFILE_ATTEMPT_AT = "last_auto_profile_attempt_at"
     
     fun isAiAgentEnabled(): Boolean {
         return prefs.getBoolean(KEY_ENABLE_AI_AGENT, false)
@@ -326,6 +328,24 @@ class PreferenceManager @Inject constructor(
 
     fun setAiAutoRemindersEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ENABLE_AI_AUTO_REMINDERS, enabled).apply()
+    }
+
+    /** 是否在进入应用时后台自动刷新超过一周未更新的个人画像（默认开启） */
+    fun isAutoProfileAnalysisEnabled(): Boolean {
+        return prefs.getBoolean(KEY_ENABLE_AUTO_PROFILE_ANALYSIS, true)
+    }
+
+    fun setAutoProfileAnalysisEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_AUTO_PROFILE_ANALYSIS, enabled).apply()
+    }
+
+    /** 最近一次后台自动尝试分析个人画像的时间戳（用于失败冷却节流） */
+    fun getLastAutoProfileAttemptAt(): Long {
+        return prefs.getLong(KEY_LAST_AUTO_PROFILE_ATTEMPT_AT, 0L)
+    }
+
+    fun setLastAutoProfileAttemptAt(timestamp: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_PROFILE_ATTEMPT_AT, timestamp).apply()
     }
 
     // ========== 语音识别配置 ==========

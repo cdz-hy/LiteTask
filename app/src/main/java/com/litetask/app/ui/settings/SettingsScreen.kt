@@ -194,6 +194,7 @@ fun SettingsScreen(
     var isAiAgentEnabled by remember { mutableStateOf(false) }
     var isAiAutoSubTasksEnabled by remember { mutableStateOf(false) }
     var isAiAutoRemindersEnabled by remember { mutableStateOf(true) }
+    var isAutoProfileAnalysisEnabled by remember { mutableStateOf(true) }
     
     // ========== 分类管理状态 ==========
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -265,6 +266,7 @@ fun SettingsScreen(
         isAiAgentEnabled = viewModel.isAiAgentEnabled()
         isAiAutoSubTasksEnabled = viewModel.isAiAutoSubTasksEnabled()
         isAiAutoRemindersEnabled = viewModel.isAiAutoRemindersEnabled()
+        isAutoProfileAnalysisEnabled = viewModel.isAutoProfileAnalysisEnabled()
         
         // 加载语音识别凭证
         val savedCredentials = viewModel.getSpeechCredentials(selectedSpeechProvider)
@@ -771,6 +773,18 @@ fun SettingsScreen(
                                 }
                             )
 
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // 每周后台自动更新个人画像开关
+                            AiFeatureToggleRow(
+                                title = stringResource(R.string.enable_auto_profile_analysis),
+                                description = stringResource(R.string.enable_auto_profile_analysis_desc),
+                                checked = isAutoProfileAnalysisEnabled,
+                                onCheckedChange = { checked ->
+                                    isAutoProfileAnalysisEnabled = checked
+                                    viewModel.setAutoProfileAnalysisEnabled(checked)
+                                }
+                            )
                         }
 
                         // ========== 语音识别配置卡片 ==========

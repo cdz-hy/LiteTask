@@ -221,6 +221,8 @@
     <string name="enable_ai_auto_subtasks_desc">开启后，AI 识别复杂待办时将自动拆解执行步骤并在确认页展示</string>
     <string name="enable_ai_auto_reminders">识别任务时自动配置提醒</string>
     <string name="enable_ai_auto_reminders_desc">开启后，将根据语义（如提前半小时）及路线耗时自动预选提醒</string>
+    <string name="enable_auto_profile_analysis">每周后台自动更新个人画像</string>
+    <string name="enable_auto_profile_analysis_desc">开启后，若距上次生成画像超过 7 天，进入应用时将在后台静默刷新分析</string>
     <string name="verifying_connection">正在验证连通性...</string>
     <string name="key_stored_locally">Key 仅存储在本地</string>
     

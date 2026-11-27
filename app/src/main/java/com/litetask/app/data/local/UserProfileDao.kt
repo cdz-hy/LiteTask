@@ -11,15 +11,15 @@ import kotlinx.coroutines.flow.Flow
 interface UserProfileDao {
     
     /**
-     * 获取最新生成的画像快照
+     * 获取最新生成的画像快照（优先按创建时间倒序）
      */
-    @Query("SELECT * FROM user_profile_history ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM user_profile_history ORDER BY created_at DESC, id DESC LIMIT 1")
     suspend fun getLatestUserProfile(): UserProfileHistoryEntity?
     
     /**
      * 获取用户画像快照Flow (实时监听最新的一条)
      */
-    @Query("SELECT * FROM user_profile_history ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM user_profile_history ORDER BY created_at DESC, id DESC LIMIT 1")
     fun getUserProfileFlow(): Flow<UserProfileHistoryEntity?>
 
     /**
