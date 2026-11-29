@@ -127,9 +127,10 @@ fun UserDataScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // 智能画像分析入口置于标签页顶部，无需长距滑动即可生成或更新
+                        // 智能画像分析入口置于标签页顶部，支持发起新分析或点击查看进行中的后台自动分析进度
                         AnalyzeButton(
                             isAnalyzing = uiState.isAnalyzing,
+                            isBackgroundAuto = uiState.isBackgroundAutoAnalyzing,
                             onClick = { viewModel.triggerAnalysis() }
                         )
 
@@ -2277,6 +2278,7 @@ private fun ProfileMetricTile(
 @Composable
 fun AnalyzeButton(
     isAnalyzing: Boolean,
+    isBackgroundAuto: Boolean = false,
     onClick: () -> Unit
 ) {
     Button(
@@ -2284,16 +2286,23 @@ fun AnalyzeButton(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp),
-        enabled = !isAnalyzing,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     ) {
         if (isAnalyzing) {
             CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.onPrimary
+                modifier = Modifier.size(22.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                strokeWidth = 2.5.dp
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("分析中...")
+            Text(
+                text = if (isBackgroundAuto) {
+                    "后台正在每周更新画像 · 点击查看进度"
+                } else {
+                    "正在分析画像 · 点击查看进度"
+                },
+                style = MaterialTheme.typography.titleSmall
+            )
         } else {
             Icon(Icons.Default.Psychology, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))

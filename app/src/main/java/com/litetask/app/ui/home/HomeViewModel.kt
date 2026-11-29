@@ -61,6 +61,7 @@ class HomeViewModel @Inject constructor(
     private val userLocationDao: com.litetask.app.data.local.UserLocationDao,
     private val scheduleAdviceDao: com.litetask.app.data.local.DailyScheduleAdviceDao,
     private val scheduleAdviceAssistant: com.litetask.app.data.ai.DailyScheduleAdviceAssistant,
+    private val userProfileAnalyzer: com.litetask.app.data.ai.UserProfileAnalyzer,
     private val focusTimerManager: com.litetask.app.util.FocusTimerManager
 ) : ViewModel() {
 
@@ -132,8 +133,9 @@ class HomeViewModel @Inject constructor(
                 )
             }
 
-            // 懒更新 - 触发每日智能规划建议
-            triggerDailyAnalysisIfNeeded()
+            // 懒更新 - 并行检查每日日程建议与每周个人画像后台刷新（互不阻塞）
+            launch { triggerDailyAnalysisIfNeeded() }
+            launch { userProfileAnalyzer.triggerWeeklyAutoAnalysisIfNeeded() }
         }
     }
 

@@ -90,6 +90,7 @@ data class UserDataUiState(
     val profileHistory: List<UserProfileHistoryEntity> = emptyList(),
     val locations: List<UserLocationEntity> = emptyList(),
     val isAnalyzing: Boolean = false,
+    val isBackgroundAutoAnalyzing: Boolean = false,
     val agentStatus: String = "",
     val agentLogs: List<String> = emptyList(),
     val showAnalysisOverlay: Boolean = false,
@@ -113,11 +114,31 @@ class UserDataViewModel @Inject constructor(
     
     private val _uiState = MutableStateFlow(UserDataUiState())
     val uiState: StateFlow<UserDataUiState> = _uiState.asStateFlow()
-    
-    private var analysisJob: kotlinx.coroutines.Job? = null
-    
+
     init {
         loadData()
+        observeAnalyzerState()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            userProfileAnalyzer.triggerWeeklyAutoAnalysisIfNeeded()
+        }
+    }
+
+    private fun observeAnalyzerState() {
+        viewModelScope.launch {
+            userProfileAnalyzer.liveState.collect { live ->
+                _uiState.update { state ->
+                    state.copy(
+                        isAnalyzing = live.isAnalyzing,
+                        isBackgroundAutoAnalyzing = live.isAnalyzing && live.isBackgroundAuto,
+                        agentStatus = live.agentStatus,
+                        agentLogs = live.agentLogs,
+                        previousProfileBeforeAnalysis = live.previousProfile ?: state.previousProfileBeforeAnalysis,
+                        completedAnalysisResult = live.completedResult,
+                        analysisError = live.analysisError
+                    )
+                }
+            }
+        }
     }
     
     /**
@@ -434,128 +455,48 @@ class UserDataViewModel @Inject constructor(
         }
     }
 
-    private fun appendAgentLog(line: String) {
-        val cleanLine = line.trim()
-        if (cleanLine.isEmpty()) return
-        val currentLogs = _uiState.value.agentLogs
-        if (currentLogs.lastOrNull() != cleanLine) {
-            _uiState.value = _uiState.value.copy(agentLogs = currentLogs + cleanLine)
-        }
-    }
-
     fun triggerAnalysis() {
-        if (_uiState.value.isAnalyzing) return
-        analysisJob = viewModelScope.launch {
-            val configError = preferenceManager.getAiConfigError()
+        viewModelScope.launch {
+            val configError = userProfileAnalyzer.requestManualAnalysis(_uiState.value.userProfile)
             if (configError != null) {
-                _uiState.value = _uiState.value.copy(error = configError)
-                return@launch
-            }
-
-            val prevSnapshot = _uiState.value.userProfile
-            _uiState.value = _uiState.value.copy(
-                isAnalyzing = true,
-                showAnalysisOverlay = true,
-                previousProfileBeforeAnalysis = prevSnapshot,
-                completedAnalysisResult = null,
-                analysisError = null,
-                error = null,
-                agentStatus = "正在准备画像分析数据...",
-                agentLogs = emptyList()
-            )
-
-            try {
-                // 调用AI分析，包含实时步骤回调
-                val result = userProfileAnalyzer.analyzeUserProfile { step ->
-                    when (step) {
-                        is com.litetask.app.data.ai.AnalysisStep.Thinking -> {
-                            _uiState.value = _uiState.value.copy(agentStatus = step.message)
-                            appendAgentLog(step.message)
-                        }
-                        is com.litetask.app.data.ai.AnalysisStep.CallingTool -> {
-                            _uiState.value = _uiState.value.copy(agentStatus = step.description)
-                            appendAgentLog(step.description)
-                        }
-                        is com.litetask.app.data.ai.AnalysisStep.ToolResult -> {
-                            appendAgentLog("✓ ${step.summary}")
-                        }
-                        is com.litetask.app.data.ai.AnalysisStep.Reasoning -> {
-                            _uiState.value = _uiState.value.copy(agentStatus = "正在综合推理个人画像...")
-                            appendAgentLog(step.content)
-                        }
-                        is com.litetask.app.data.ai.AnalysisStep.Complete -> {
-                            _uiState.value = _uiState.value.copy(agentStatus = "画像分析完成")
-                            appendAgentLog("✓ 画像分析完成，已同步最新结果")
-                        }
-                        is com.litetask.app.data.ai.AnalysisStep.Error -> {
-                            _uiState.value = _uiState.value.copy(agentStatus = "分析中断")
-                            appendAgentLog("× ${step.message}")
-                        }
-                    }
-                }
-
-                if (result.isSuccess) {
-                    val profile = result.getOrNull()!!
-                    userProfileDao.insert(profile)
-                    _uiState.value = _uiState.value.copy(
-                        isAnalyzing = false,
-                        agentStatus = "画像分析完成",
-                        completedAnalysisResult = profile,
-                        analysisError = null
-                    )
-                } else {
-                    val errMsg = result.exceptionOrNull()?.message ?: "AI分析失败"
-                    _uiState.value = _uiState.value.copy(
-                        isAnalyzing = false,
-                        agentStatus = "分析失败",
-                        analysisError = errMsg
-                    )
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                // 忽略主动取消产生的异常
-                throw e
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isAnalyzing = false,
-                    agentStatus = "分析失败",
-                    analysisError = e.message ?: "AI分析失败"
-                )
-            } finally {
-                _uiState.value = _uiState.value.copy(isAnalyzing = false)
+                _uiState.update { it.copy(error = configError) }
+            } else {
+                _uiState.update { it.copy(showAnalysisOverlay = true, error = null) }
             }
         }
     }
 
     fun clearError() {
-        _uiState.value = _uiState.value.copy(error = null)
+        _uiState.update { it.copy(error = null) }
     }
 
     fun dismissAnalysisOverlay() {
-        if (_uiState.value.isAnalyzing) {
+        val current = _uiState.value
+        if (current.isAnalyzing && !current.isBackgroundAutoAnalyzing) {
             cancelAnalysis()
             return
         }
-        _uiState.value = _uiState.value.copy(
-            showAnalysisOverlay = false,
-            completedAnalysisResult = null,
-            analysisError = null,
-            agentStatus = "",
-            agentLogs = emptyList()
-        )
+        _uiState.update { it.copy(showAnalysisOverlay = false) }
+        if (!current.isAnalyzing) {
+            userProfileAnalyzer.clearTransientOutcome()
+        }
     }
 
     /**
      * 中断并取消当前的画像分析
      */
     fun cancelAnalysis() {
-        analysisJob?.cancel()
-        _uiState.value = _uiState.value.copy(
-            isAnalyzing = false,
-            showAnalysisOverlay = false,
-            completedAnalysisResult = null,
-            analysisError = null,
-            agentStatus = "",
-            agentLogs = emptyList()
-        )
+        userProfileAnalyzer.cancelActiveAnalysis()
+        _uiState.update {
+            it.copy(
+                isAnalyzing = false,
+                isBackgroundAutoAnalyzing = false,
+                showAnalysisOverlay = false,
+                completedAnalysisResult = null,
+                analysisError = null,
+                agentStatus = "",
+                agentLogs = emptyList()
+            )
+        }
     }
 }
