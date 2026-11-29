@@ -698,4 +698,113 @@ class LocationAndProfileLogicTest {
             ).isFailure
         )
     }
+
+    @Test
+    fun `weekly auto profile trigger enforces setting, config, task count, cooldown, and 7 day interval`() {
+        val now = 1_800_000_000_000L
+        val sevenDaysMs = com.litetask.app.data.ai.UserProfileAnalyzer.WEEKLY_REFRESH_INTERVAL_MS
+        val cooldownMs = com.litetask.app.data.ai.UserProfileAnalyzer.AUTO_ATTEMPT_COOLDOWN_MS
+
+        // 1. 开关关闭 -> 不触发
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = false,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = now - sevenDaysMs - 1_000L,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 10,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+
+        // 2. AI 配置缺失或已有分析进行中 -> 不触发
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = false,
+                latestProfileCreatedAt = null,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 10,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = null,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 10,
+                isAlreadyAnalyzing = true,
+                nowMillis = now
+            )
+        )
+
+        // 3. 任务样本不足 3 条 -> 不触发
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = null,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 2,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+
+        // 4. 上次尝试还在 12 小时冷却期内 -> 不触发
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = now - sevenDaysMs - 1_000L,
+                lastAutoAttemptAt = now - cooldownMs + 60_000L,
+                totalTaskCount = 8,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+
+        // 5. 上次画像不到 7 天 -> 不触发
+        assertFalse(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = now - sevenDaysMs + 60_000L,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 8,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+
+        // 6. 首次无画像且样本 >= 3 -> 触发
+        assertTrue(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = null,
+                lastAutoAttemptAt = 0L,
+                totalTaskCount = 3,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+
+        // 7. 距上次画像刚好 >= 7 天且冷却已过 -> 触发
+        assertTrue(
+            com.litetask.app.data.ai.UserProfileAnalyzer.shouldTriggerWeeklyAutoAnalysis(
+                featureEnabled = true,
+                hasValidAiConfig = true,
+                latestProfileCreatedAt = now - sevenDaysMs,
+                lastAutoAttemptAt = now - cooldownMs - 1_000L,
+                totalTaskCount = 6,
+                isAlreadyAnalyzing = false,
+                nowMillis = now
+            )
+        )
+    }
 }
