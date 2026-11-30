@@ -15,15 +15,22 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+enum class AiTokenScenario {
+    TASK_PARSE,
+    AGENT_CHAT,
+    SUBTASK_GEN,
+    PROBE
+}
+
 /**
  * OpenAI 兼容协议提供方基类，统一封装解析、连通性测试、工具调用与子任务生成流程。
  */
 abstract class BaseOpenAICompatibleProvider : AIProvider {
 
     protected val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(75, TimeUnit.SECONDS)
-        .readTimeout(75, TimeUnit.SECONDS)
-        .writeTimeout(75, TimeUnit.SECONDS)
+        .connectTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(150, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     protected abstract fun resolveChatCompletionsUrl(): String
@@ -32,6 +39,16 @@ abstract class BaseOpenAICompatibleProvider : AIProvider {
 
     protected open val maxTokensParamName: String = "max_tokens"
     protected open val fallbackChatTestOnModelsUnsupported: Boolean = false
+
+    protected open fun resolveMaxTokens(model: String, scenario: AiTokenScenario): Int {
+        val highBudget = isHighOutputOrReasoningModel(model)
+        return when (scenario) {
+            AiTokenScenario.PROBE -> 64
+            AiTokenScenario.SUBTASK_GEN -> if (highBudget) 8192 else 4096
+            AiTokenScenario.TASK_PARSE -> if (highBudget) 16384 else 8192
+            AiTokenScenario.AGENT_CHAT -> if (highBudget) 16384 else 12288
+        }
+    }
 
     protected open fun decorateRequestBody(body: JSONObject) {}
 
@@ -90,19 +107,25 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                     put(buildUserMessage(text, imageBases64))
                 })
                 put("temperature", 0.7)
-                put(maxTokensParamName, 4096)
+                put(maxTokensParamName, resolveMaxTokens(model, AiTokenScenario.TASK_PARSE))
                 decorateRequestBody(this)
             }
 
             val jsonResponse = executeChatPost(apiKey, requestBody)
                 .getOrElse { return@withContext Result.failure(it) }
             val content = extractAssistantContent(jsonResponse)
-            AiTaskComponentParser.parseTaskArrayFromAiOutput(
+            val parsed = AiTaskComponentParser.parseTaskArrayFromAiOutput(
                 rawContent = content,
                 originalText = text,
                 categories = categories,
                 options = options
             )
+            if (parsed.isFailure && isTruncatedByLength(jsonResponse)) {
+                return@withContext Result.failure(
+                    Exception("AI 输出达到最大长度限制被截断，请精简输入内容或分批录入")
+                )
+            }
+            parsed
         } catch (e: org.json.JSONException) {
             Result.failure(Exception("JSON 解析失败: ${e.message}", e))
         } catch (e: java.net.UnknownHostException) {
@@ -173,7 +196,7 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                     put("content", "hi")
                 })
             })
-            put(maxTokensParamName, 16)
+            put(maxTokensParamName, resolveMaxTokens(model, AiTokenScenario.PROBE))
         }
         val requestBuilder = Request.Builder()
             .url(resolveChatCompletionsUrl())
@@ -205,7 +228,7 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                     put("tools", tools)
                 }
                 put("temperature", 0.3)
-                put(maxTokensParamName, 4096)
+                put(maxTokensParamName, resolveMaxTokens(model, AiTokenScenario.AGENT_CHAT))
                 decorateRequestBody(this)
             }
             executeChatPost(apiKey, requestBody)
@@ -238,7 +261,7 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                     put(buildUserMessage(promptText, imageBases64))
                 })
                 put("temperature", 0.4)
-                put(maxTokensParamName, 1200)
+                put(maxTokensParamName, resolveMaxTokens(model, AiTokenScenario.SUBTASK_GEN))
                 decorateRequestBody(this)
             }
 
@@ -246,11 +269,17 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                 .getOrElse { return@withContext Result.failure(it) }
             val content = extractAssistantContent(jsonResponse).trim()
 
-            SubTaskGenerationSupport.parseAndCleanSubTasks(
+            val subTasksResult = SubTaskGenerationSupport.parseAndCleanSubTasks(
                 rawContent = content,
                 existingSubTasks = context.existingSubTasks,
                 mode = context.mode
             )
+            if (subTasksResult.isFailure && isTruncatedByLength(jsonResponse)) {
+                return@withContext Result.failure(
+                    Exception("子任务生成超出最大输出长度被截断，请重试或适当精简补充要求")
+                )
+            }
+            subTasksResult
         } catch (e: org.json.JSONException) {
             Result.failure(Exception("子任务 JSON 解析失败: ${e.message}", e))
         } catch (e: java.net.UnknownHostException) {
@@ -264,7 +293,11 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
         }
     }
 
-    private fun executeChatPost(apiKey: String, requestBody: JSONObject): Result<JSONObject> {
+    private fun executeChatPost(
+        apiKey: String,
+        requestBody: JSONObject,
+        allowTokenDowngradeRetry: Boolean = true
+    ): Result<JSONObject> {
         val requestBuilder = Request.Builder()
             .url(resolveChatCompletionsUrl())
             .addHeader("Content-Type", "application/json")
@@ -276,6 +309,18 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
         client.newCall(requestBuilder.build()).execute().use { response ->
             val responseBody = response.body?.string()
             if (!response.isSuccessful) {
+                if (allowTokenDowngradeRetry && response.code == 400 && !responseBody.isNullOrBlank()) {
+                    val currentTokens = requestBody.optInt(maxTokensParamName, -1)
+                    val downgraded = if (currentTokens > 0) {
+                        resolveDowngradedMaxTokens(currentTokens, responseBody)
+                    } else null
+                    if (downgraded != null && downgraded < currentTokens) {
+                        val retryBody = JSONObject(requestBody.toString()).apply {
+                            put(maxTokensParamName, downgraded)
+                        }
+                        return executeChatPost(apiKey, retryBody, allowTokenDowngradeRetry = false)
+                    }
+                }
                 val errorMessage = if (!responseBody.isNullOrEmpty()) {
                     "API 请求失败: ${response.code} - $responseBody"
                 } else {
@@ -334,5 +379,58 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+        private val RANGE_UPPER_REGEX = Regex("\\[\\s*\\d+\\s*,\\s*(\\d{3,6})\\s*]")
+        private val MAX_CEILING_REGEX = Regex(
+            "(?:maximum|max(?:imum)?\\s+(?:value|limit|allowed|is)|<=|less than or equal to|at most)\\s*[:=]?\\s*(\\d{3,6})",
+            RegexOption.IGNORE_CASE
+        )
+
+        internal fun isHighOutputOrReasoningModel(model: String): Boolean {
+            val lower = model.trim().lowercase(Locale.ROOT)
+            return lower.contains("reasoner") ||
+                lower.contains("r1") ||
+                lower.contains("thinking") ||
+                lower.contains("mimo") ||
+                lower.contains("claude") ||
+                lower.contains("gemini") ||
+                lower.contains("pro") ||
+                lower.startsWith("o1") ||
+                lower.startsWith("o3") ||
+                lower.startsWith("o4")
+        }
+
+        internal fun resolveDowngradedMaxTokens(currentTokens: Int, errorBody: String): Int? {
+            if (currentTokens <= 1024) return null
+            val lower = errorBody.lowercase(Locale.ROOT)
+            val mentionsTokenParam = lower.contains("max_tokens") ||
+                lower.contains("max_completion_tokens") ||
+                lower.contains("maximum context") ||
+                lower.contains("output tokens")
+            if (!mentionsTokenParam) return null
+
+            val explicitLimit = RANGE_UPPER_REGEX.find(errorBody)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: MAX_CEILING_REGEX.find(errorBody)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (explicitLimit != null && explicitLimit in 512 until currentTokens) {
+                return explicitLimit
+            }
+
+            return when {
+                currentTokens > 8192 -> 8192
+                currentTokens > 4096 -> 4096
+                currentTokens > 2048 -> 2048
+                else -> null
+            }
+        }
+
+        internal fun isTruncatedByFinishReason(finishReason: String?): Boolean {
+            return finishReason?.trim()?.lowercase(Locale.ROOT) == "length"
+        }
+
+        internal fun isTruncatedByLength(jsonResponse: JSONObject): Boolean {
+            val finishReason = jsonResponse.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optString("finish_reason", "")
+            return isTruncatedByFinishReason(finishReason)
+        }
     }
 }
