@@ -43,7 +43,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
     private val aiProviderFactory: AIProviderFactory
 ) {
     companion object {
-        private const val MAX_AGENT_RETRIES = 12
+        private const val MAX_AGENT_RETRIES = 15
         private const val RECENT_WINDOW_MS = 14L * 24 * 60 * 60 * 1000L
         private const val ENERGY_WINDOW_MS = 30L * 24 * 60 * 60 * 1000L
         private const val DIRECT_EXTERNAL_TIMEOUT_MS = 3500L
@@ -750,11 +750,29 @@ class DailyScheduleAdviceAssistant @Inject constructor(
                 }
                 retryCount++
             } else {
+                val isTruncated = BaseOpenAICompatibleProvider.isTruncatedByLength(responseJson)
                 val finalContent = message.optString("content", "")
                     .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                    ?: return Result.failure(Exception("AI 未生成正文建议"))
+                    ?: return Result.failure(
+                        Exception(
+                            if (isTruncated) {
+                                "AI 日程建议输出达到最大长度限制被截断，请重试或切换更高输出上限的模型"
+                            } else {
+                                "AI 未生成正文建议"
+                            }
+                        )
+                    )
                 onProgress("正在整理建议...")
-                return parseAdviceOutput(finalContent)
+                return parseAdviceOutput(finalContent).fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { err ->
+                        if (isTruncated) {
+                            Result.failure(Exception("AI 日程建议输出达到最大长度限制被截断，JSON 不完整，请重试", err))
+                        } else {
+                            Result.failure(err)
+                        }
+                    }
+                )
             }
         }
         return Result.failure(Exception("分析轮次过多，请重试"))
@@ -918,8 +936,20 @@ class DailyScheduleAdviceAssistant @Inject constructor(
                 ?.optJSONObject("message")
                 ?.optString("content", "")
                 ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                ?: return Result.failure(Exception("AI 响应为空"))
-            parseAdviceOutput(content)
+                ?: return Result.failure(
+                    Exception(
+                        if (BaseOpenAICompatibleProvider.isTruncatedByLength(responseJson)) {
+                            "AI 思考/输出超出最大长度限制被截断，请重试或切换更高输出上限的模型"
+                        } else {
+                            "AI 响应为空"
+                        }
+                    )
+                )
+            val parsed = parseAdviceOutput(content)
+            if (parsed.isFailure && BaseOpenAICompatibleProvider.isTruncatedByLength(responseJson)) {
+                return Result.failure(Exception("AI 日程建议输出达到最大长度被截断，请重试"))
+            }
+            parsed
         } catch (e: Exception) {
             Result.failure(e)
         }

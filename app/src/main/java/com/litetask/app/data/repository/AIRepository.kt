@@ -1,6 +1,7 @@
 package com.litetask.app.data.repository
 
 import android.content.Context
+import com.litetask.app.data.ai.BaseOpenAICompatibleProvider
 import com.litetask.app.data.ai.ScheduleAdvicePromptSupport
 import com.litetask.app.data.ai.SubTaskGenerationContext
 import com.litetask.app.data.ai.SubTaskGenerationMode
@@ -183,7 +184,7 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
         }
 
         val tools = agentAssistant.getToolsSchema()
-        val maxRetries = 10
+        val maxRetries = 12
         var retryCount = 0
         
         // 用于追踪出发地信息
@@ -308,10 +309,16 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
                 retryCount++
             } else {
                 // 没有 tool_calls（或强制收敛轮），解析最终任务结果
+                val isTruncated = response.getOrNull()
+                    ?.let { BaseOpenAICompatibleProvider.isTruncatedByLength(it) } == true
                 val finalContent = message.optString("content", "")
                 val parsedResult = agentAssistant.parseAgentOutputResult(finalContent, text, categories, options)
                 val tasks = parsedResult.getOrElse { err ->
-                    return Result.failure(err)
+                    return if (isTruncated) {
+                        Result.failure(Exception("AI 任务解析输出达到最大长度限制被截断，请精简输入或稍后重试", err))
+                    } else {
+                        Result.failure(err)
+                    }
                 }
 
                 // 暂存出发地，等待用户在确认弹窗点击保存后正式写入足迹，避免误取消污染地点统计

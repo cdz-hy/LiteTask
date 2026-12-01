@@ -728,8 +728,9 @@ $previousContext
             val tools = buildToolDefinitions(hasTravelContext, hasComponentData)
 
             var retryCount = 0
-            val maxRetries = 10
+            val maxRetries = 12
             var finalJson: String? = null
+            var wasTruncatedByLength = false
 
             while (retryCount < maxRetries) {
                 val isForcedFinalRound = retryCount == maxRetries - 1
@@ -802,6 +803,8 @@ $previousContext
                     }
                     retryCount++
                 } else {
+                    wasTruncatedByLength = response.getOrNull()
+                        ?.let { BaseOpenAICompatibleProvider.isTruncatedByLength(it) } == true
                     finalJson = message.optString("content", "")
                         .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                     break
@@ -816,11 +819,24 @@ $previousContext
                     delayedRate = delayedRate,
                     inputPreference = inputPreference,
                     categoryFocus = categoryFocus
-                ).getOrThrow()
+                ).getOrElse { err ->
+                    if (wasTruncatedByLength) {
+                        throw Exception("AI 画像输出达到最大长度限制被截断，请重试或切换更高输出上限的模型", err)
+                    }
+                    throw err
+                }
                 onStep(AnalysisStep.Complete(entity))
                 Result.success(entity)
             } else {
-                Result.failure(Exception("AI画像推演未能返回有效结果，请稍后重试"))
+                Result.failure(
+                    Exception(
+                        if (wasTruncatedByLength) {
+                            "AI 画像分析输出达到最大长度限制被截断，请重试或切换更高输出上限的模型"
+                        } else {
+                            "AI画像推演未能返回有效结果，请稍后重试"
+                        }
+                    )
+                )
             }
 
         } catch (e: kotlinx.coroutines.CancellationException) {
