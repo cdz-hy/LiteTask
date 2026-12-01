@@ -10,6 +10,16 @@ class DeepSeekProvider @Inject constructor() : BaseOpenAICompatibleProvider() {
 
     override val providerErrorLabel: String = "DeepSeek"
 
+    override fun resolveMaxTokens(model: String, scenario: AiTokenScenario): Int {
+        val isReasoner = model.contains("reasoner", ignoreCase = true) || model.contains("r1", ignoreCase = true)
+        return when (scenario) {
+            AiTokenScenario.PROBE -> 64
+            AiTokenScenario.SUBTASK_GEN -> if (isReasoner) 8192 else 4096
+            AiTokenScenario.TASK_PARSE -> if (isReasoner) 16384 else 8192
+            AiTokenScenario.AGENT_CHAT -> if (isReasoner) 16384 else 8192
+        }
+    }
+
     override fun resolveChatCompletionsUrl(): String = CHAT_URL
 
     override fun resolveModelsUrl(): String = MODELS_URL

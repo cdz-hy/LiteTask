@@ -11,6 +11,13 @@ class XiaoMiProvider @Inject constructor() : BaseOpenAICompatibleProvider() {
     override val providerErrorLabel: String = "小米 MIMO"
     override val maxTokensParamName: String = "max_completion_tokens"
 
+    override fun resolveMaxTokens(model: String, scenario: AiTokenScenario): Int = when (scenario) {
+        AiTokenScenario.PROBE -> 64
+        AiTokenScenario.SUBTASK_GEN -> 8192
+        AiTokenScenario.TASK_PARSE -> 16384
+        AiTokenScenario.AGENT_CHAT -> 16384
+    }
+
     override fun resolveChatCompletionsUrl(): String = CHAT_URL
 
     override fun resolveModelsUrl(): String = MODELS_URL
