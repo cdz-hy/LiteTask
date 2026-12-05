@@ -103,6 +103,7 @@ class HomeViewModel @Inject constructor(
 
     private var scheduleAdviceJob: Job? = null
     private var recurrenceBannerJob: Job? = null
+    private var recordingFinalizingTimeoutJob: Job? = null
 
     // ==================== 初始化 ====================
     
@@ -872,9 +873,13 @@ class HomeViewModel @Inject constructor(
     }
     
     fun startRecording() {
+        recordingFinalizingTimeoutJob?.cancel()
+        recordingFinalizingTimeoutJob = null
+        recordingJob?.cancel()
         recordingJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
-                isRecording = true, 
+                isRecording = true,
+                showVoiceResult = false,
                 recognizedText = "",
                 finalRecognizedText = "",
                 recordingState = com.litetask.app.util.RecordingState.RECORDING
@@ -892,11 +897,31 @@ class HomeViewModel @Inject constructor(
                             is com.litetask.app.util.VoiceRecordResult.RecognitionResult -> {
                                 _uiState.value = _uiState.value.copy(recognizedText = result.text)
                             }
+                            is com.litetask.app.util.VoiceRecordResult.FinalRecognitionResult -> {
+                                val resolvedText = result.text.ifBlank { _uiState.value.recognizedText }
+                                if (_uiState.value.recordingState == com.litetask.app.util.RecordingState.RECOGNIZING) {
+                                    recordingFinalizingTimeoutJob?.cancel()
+                                    recordingFinalizingTimeoutJob = null
+                                    _uiState.value = _uiState.value.copy(
+                                        isRecording = false,
+                                        recognizedText = resolvedText,
+                                        finalRecognizedText = resolvedText,
+                                        recordingState = com.litetask.app.util.RecordingState.IDLE,
+                                        showVoiceResult = true
+                                    )
+                                    speechHelper.release()
+                                } else {
+                                    _uiState.value = _uiState.value.copy(recognizedText = resolvedText)
+                                }
+                            }
                             is com.litetask.app.util.VoiceRecordResult.Error -> {
+                                recordingFinalizingTimeoutJob?.cancel()
+                                recordingFinalizingTimeoutJob = null
                                 // 处理语音识别错误
                                 val errorMessage = parseSpeechError(result.message)
                                 _uiState.value = _uiState.value.copy(
                                     isRecording = false,
+                                    showVoiceResult = false,
                                     showSpeechError = true,
                                     speechErrorMessage = errorMessage,
                                     recordingState = com.litetask.app.util.RecordingState.IDLE
@@ -906,20 +931,41 @@ class HomeViewModel @Inject constructor(
                             else -> {}
                         }
                     }
+
+                // 若流在等待终稿状态下自然结束，进入确认界面
+                if (_uiState.value.recordingState == com.litetask.app.util.RecordingState.RECOGNIZING) {
+                    recordingFinalizingTimeoutJob?.cancel()
+                    recordingFinalizingTimeoutJob = null
+                    _uiState.value = _uiState.value.copy(
+                        isRecording = false,
+                        finalRecognizedText = _uiState.value.recognizedText,
+                        recordingState = com.litetask.app.util.RecordingState.IDLE,
+                        showVoiceResult = true
+                    )
+                    speechHelper.release()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 协程被取消是正常行为（用户按返回键等），不显示错误
-                _uiState.value = _uiState.value.copy(
-                    isRecording = false,
-                    recordingState = com.litetask.app.util.RecordingState.IDLE
-                )
+                if (_uiState.value.recordingState != com.litetask.app.util.RecordingState.IDLE &&
+                    !_uiState.value.showVoiceResult
+                ) {
+                    _uiState.value = _uiState.value.copy(
+                        isRecording = false,
+                        recordingState = com.litetask.app.util.RecordingState.IDLE
+                    )
+                }
             } catch (e: Exception) {
+                recordingFinalizingTimeoutJob?.cancel()
+                recordingFinalizingTimeoutJob = null
                 val errorMessage = parseSpeechError(e.message ?: "")
                 _uiState.value = _uiState.value.copy(
                     isRecording = false,
+                    showVoiceResult = false,
                     showSpeechError = true,
                     speechErrorMessage = errorMessage,
                     recordingState = com.litetask.app.util.RecordingState.IDLE
                 )
+                speechHelper.release()
             }
         }
     }
@@ -968,15 +1014,47 @@ class HomeViewModel @Inject constructor(
     val recordingDuration: StateFlow<Long> = speechHelper.recordingDuration
 
     fun stopRecording() {
+        recordingFinalizingTimeoutJob?.cancel()
+        recordingFinalizingTimeoutJob = null
         recordingJob?.cancel()
         recordingJob = null
         speechHelper.release()
     }
     
     fun finishRecording() {
-        // 停止录音，进入编辑确认状态
+        if (speechHelper.currentProviderRequiresFinalPass() &&
+            _uiState.value.recordingState == com.litetask.app.util.RecordingState.RECORDING
+        ) {
+            // MiMo ASR：先停麦克风并等待完整整句终稿识别，避免尾音截断或残缺预览
+            speechHelper.stopListeningGracefully()
+            _uiState.value = _uiState.value.copy(
+                isRecording = false,
+                recordingState = com.litetask.app.util.RecordingState.RECOGNIZING
+            )
+            recordingFinalizingTimeoutJob?.cancel()
+            recordingFinalizingTimeoutJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(12_000L)
+                if (_uiState.value.recordingState == com.litetask.app.util.RecordingState.RECOGNIZING) {
+                    recordingJob?.cancel()
+                    recordingJob = null
+                    speechHelper.release()
+                    _uiState.value = _uiState.value.copy(
+                        isRecording = false,
+                        finalRecognizedText = _uiState.value.recognizedText,
+                        recordingState = com.litetask.app.util.RecordingState.IDLE,
+                        showVoiceResult = true
+                    )
+                }
+            }
+            return
+        }
+
+        // 流式 ASR（讯飞 / Android STT）：直接停止录音并进入编辑确认状态
+        recordingFinalizingTimeoutJob?.cancel()
+        recordingFinalizingTimeoutJob = null
         recordingJob?.cancel()
         recordingJob = null
+        speechHelper.release()
         
         // 停止录音但保持界面显示，让用户可以编辑或看到空状态提示
         _uiState.value = _uiState.value.copy(
@@ -1001,6 +1079,8 @@ class HomeViewModel @Inject constructor(
     }
     
     fun cancelRecording() {
+        recordingFinalizingTimeoutJob?.cancel()
+        recordingFinalizingTimeoutJob = null
         recordingJob?.cancel()
         recordingJob = null
         speechHelper.release()

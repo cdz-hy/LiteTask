@@ -38,10 +38,12 @@ fun VoiceRecorderDialog(
     onDismiss: () -> Unit,
     onStopRecording: () -> Unit = {}, // 停止录音，进入确认状态
     onFinish: (String) -> Unit = {}, // 确认添加，传递编辑后的文本
+    onCancelAnalyze: () -> Unit = {},
     recognizedText: String = "",
     recordingDuration: Long = 0L,
     isPlaying: Boolean = false, // 复用作为 "AI 分析中" 的状态
     isRecording: Boolean = true, // 是否正在录音
+    isFinalizing: Boolean = false, // 录音已停止，正在进行整句终稿识别
     speechSourceName: String = "Android STT", // 语音识别源名称
     agentStatus: String = "", // Agent 当前状态
     agentLogs: List<String> = emptyList() // Agent 操作日志
@@ -71,7 +73,10 @@ fun VoiceRecorderDialog(
             Box(modifier = Modifier.fillMaxSize()) {
                 // 1. 顶部关闭按钮
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        if (isPlaying) onCancelAnalyze()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = 24.dp)
@@ -97,6 +102,7 @@ fun VoiceRecorderDialog(
                     // 状态标题
                     val titleState = when {
                         isPlaying -> "Analyzing"
+                        isFinalizing -> "Finalizing"
                         !isRecording && editableText.isNotEmpty() -> "Result"
                         isRecording && recognizedText.isNotEmpty() -> "Recognizing"
                         else -> "Listening"
@@ -113,6 +119,7 @@ fun VoiceRecorderDialog(
                             text = when (state) {
                                 "Listening" -> stringResource(R.string.voice_listening)
                                 "Recognizing" -> stringResource(R.string.voice_recognizing)
+                                "Finalizing" -> "正在整理完整识别..."
                                 "Analyzing" -> stringResource(R.string.voice_analyzing)
                                 else -> stringResource(R.string.voice_result)
                             },
@@ -153,24 +160,24 @@ fun VoiceRecorderDialog(
                         }
                     }
 
-                    // 录音中或分析中才显示间距
-                    if (isRecording || isPlaying) {
+                    // 录音中、终稿识别中或分析中才显示间距
+                    if (isRecording || isFinalizing || isPlaying) {
                         Spacer(modifier = Modifier.height(32.dp))
                     } else {
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
 
-                    // 核心可视化区域 - 只在录音或分析时显示
+                    // 核心可视化区域 - 录音、终稿整理或分析时显示
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = isRecording || isPlaying,
+                        visible = isRecording || isFinalizing || isPlaying,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (isPlaying) 320.dp else 220.dp), // 分析时增加高度
+                                .height(if (isPlaying) 320.dp else if (isFinalizing) 140.dp else 220.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             androidx.compose.animation.AnimatedVisibility(
@@ -186,6 +193,28 @@ fun VoiceRecorderDialog(
                                 }
                             }
 
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isFinalizing && !isPlaying,
+                                enter = fadeIn(),
+                                exit = fadeOut()
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(36.dp),
+                                        strokeWidth = 3.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "正在整句识别并优化标点",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
                             // Agent 思考过程覆盖层
                             AgentThinkingOverlay(
                                 visible = isPlaying,
@@ -196,9 +225,9 @@ fun VoiceRecorderDialog(
                         }
                     }
 
-                    // 实时识别文本显示（录音中）
+                    // 实时识别文本显示（录音中或终稿识别中）
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = isRecording && recognizedText.isNotEmpty() && !isPlaying,
+                        visible = (isRecording || isFinalizing) && recognizedText.isNotEmpty() && !isPlaying,
                         enter = fadeIn() + slideInVertically { 30 },
                         exit = fadeOut()
                     ) {
@@ -231,7 +260,7 @@ fun VoiceRecorderDialog(
 
                     // 识别完成后的可编辑文本区域
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = !isRecording && editableText.isNotEmpty() && !isPlaying,
+                        visible = !isRecording && !isFinalizing && editableText.isNotEmpty() && !isPlaying,
                         enter = fadeIn() + slideInVertically { 50 },
                         exit = fadeOut()
                     ) {
@@ -293,7 +322,7 @@ fun VoiceRecorderDialog(
                     
                     // 录音结束但没有识别到文字的空状态
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = !isRecording && editableText.isEmpty() && !isPlaying,
+                        visible = !isRecording && !isFinalizing && editableText.isEmpty() && !isPlaying,
                         enter = fadeIn() + slideInVertically { 50 },
                         exit = fadeOut()
                     ) {
@@ -341,9 +370,35 @@ fun VoiceRecorderDialog(
                         .fillMaxWidth()
                 ) {
                     when {
-                        // AI 分析中：不显示按钮
-                        isPlaying -> {}
+                        // AI 分析中：允许用户随时中止分析
+                        isPlaying -> {
+                            OutlinedButton(
+                                onClick = {
+                                    onCancelAnalyze()
+                                    onDismiss()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = CircleShape
+                            ) {
+                                Text("取消分析")
+                            }
+                        }
                         
+                        // 终稿识别中：允许用户取消等待
+                        isFinalizing -> {
+                            OutlinedButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = CircleShape
+                            ) {
+                                Text("取消识别")
+                            }
+                        }
+
                         // 识别完成且有文字：显示确认按钮
                         !isRecording && editableText.isNotEmpty() -> {
                             Button(

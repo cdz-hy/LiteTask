@@ -28,6 +28,7 @@ sealed class VoiceRecordResult {
     object PlaybackFinished : VoiceRecordResult()
     object RecognitionStarted : VoiceRecordResult()
     data class RecognitionResult(val text: String) : VoiceRecordResult()
+    data class FinalRecognitionResult(val text: String) : VoiceRecordResult()
     data class Error(val message: String) : VoiceRecordResult()
 }
 
@@ -129,10 +130,26 @@ class SpeechRecognizerHelper @Inject constructor(
             when (result) {
                 is SpeechRecognitionResult.Started -> VoiceRecordResult.RecordingStarted
                 is SpeechRecognitionResult.PartialResult -> VoiceRecordResult.RecognitionResult(result.text)
-                is SpeechRecognitionResult.FinalResult -> VoiceRecordResult.RecognitionResult(result.text)
+                is SpeechRecognitionResult.FinalResult -> VoiceRecordResult.FinalRecognitionResult(result.text)
                 is SpeechRecognitionResult.Error -> VoiceRecordResult.Error(result.message)
             }
         }
+    }
+
+    /**
+     * 当前语音提供者是否需要在停止录音后等待一次完整终稿识别（如 MiMo-V2.5-ASR）
+     */
+    fun currentProviderRequiresFinalPass(): Boolean {
+        return currentProvider is MimoAsrProvider
+    }
+
+    /**
+     * 优雅停止麦克风采集，保留识别会话以等待尾音/整句终稿回调
+     */
+    fun stopListeningGracefully() {
+        stopDurationUpdate()
+        _recordingState.value = RecordingState.RECOGNIZING
+        currentProvider?.stopRecognition()
     }
 
     /**

@@ -1149,8 +1149,9 @@ fun HomeScreen(
 
             val recordingDuration by viewModel.recordingDuration.collectAsState()
 
-            // 显示条件：正在录音、录音结束待确认（无论有无文字）、或 AI 分析中
+            // 显示条件：正在录音、终稿识别中、录音结束待确认（无论有无文字）、或 AI 分析中
             val showVoiceDialog = uiState.isRecording ||
+                    uiState.recordingState == com.litetask.app.util.RecordingState.RECOGNIZING ||
                     uiState.recordingState == com.litetask.app.util.RecordingState.PLAYING ||
                     uiState.showVoiceResult // 新增状态：录音结束后显示结果（无论有无文字）
 
@@ -1165,6 +1166,7 @@ fun HomeScreen(
                     recordingDuration = recordingDuration,
                     isPlaying = uiState.recordingState == com.litetask.app.util.RecordingState.PLAYING,
                     isRecording = uiState.recordingState == com.litetask.app.util.RecordingState.RECORDING,
+                    isFinalizing = uiState.recordingState == com.litetask.app.util.RecordingState.RECOGNIZING,
                     speechSourceName = speechSourceInfo.displayName,
                     agentStatus = uiState.agentStatus,
                     agentLogs = uiState.agentLogs
