@@ -486,29 +486,50 @@ private fun AIResultHeader(taskCount: Int) {
 
 @Composable
 private fun OriginalVoiceCard(voiceText: String) {
+    var expanded by remember(voiceText) { mutableStateOf(false) }
+    var hasOverflow by remember(voiceText) { mutableStateOf(false) }
+
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = hasOverflow || expanded) { expanded = !expanded }
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                imageVector = Icons.Default.FormatQuote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = voiceText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.FormatQuote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = voiceText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (!expanded) {
+                            hasOverflow = result.hasVisualOverflow
+                        }
+                    }
+                )
+            }
+            if (hasOverflow || expanded) {
+                Text(
+                    text = if (expanded) "收起原文" else "展开全文",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(top = 4.dp)
+                )
+            }
         }
     }
 }
@@ -538,26 +559,29 @@ private fun SwipeableTaskCard(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterEnd
     ) {
-        // 背景操作层
+        // 背景操作层（使用 matchParentSize 跟随前景真实高度）
         if (offsetX.value < -30f) {
-            Row(
-                modifier = Modifier
-                    .width(actionWidth)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SwipeActionIcon(
-                    icon = Icons.Default.Edit,
-                    color = Color(0xFF0B57D0),
-                    onClick = { scope.launch { offsetX.animateTo(0f); onEdit() } }
-                )
-                SwipeActionIcon(
-                    icon = Icons.Default.Delete,
-                    color = Color(0xFFF43F5E),
-                    onClick = { scope.launch { offsetX.animateTo(0f); onDelete() } }
-                )
+            Box(modifier = Modifier.matchParentSize()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(actionWidth)
+                        .fillMaxHeight()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SwipeActionIcon(
+                        icon = Icons.Default.Edit,
+                        color = Color(0xFF0B57D0),
+                        onClick = { scope.launch { offsetX.animateTo(0f); onEdit() } }
+                    )
+                    SwipeActionIcon(
+                        icon = Icons.Default.Delete,
+                        color = Color(0xFFF43F5E),
+                        onClick = { scope.launch { offsetX.animateTo(0f); onDelete() } }
+                    )
+                }
             }
         }
 
@@ -642,20 +666,23 @@ private fun AITaskCard(
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-            // 左侧色条
-            Box(
-                modifier = Modifier
-                    .width(8.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
-                    .background(primaryColor.copy(alpha = 0.8f))
-            )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 左侧色条（使用 matchParentSize 跟随真实布局高度，避免 IntrinsicSize.Min 误判 FlowRow 多行换行高度导致底部标签被截断）
+            Box(modifier = Modifier.matchParentSize()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(8.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                        .background(primaryColor.copy(alpha = 0.8f))
+                )
+            }
 
             Column(
                 modifier = Modifier
-                    .padding(start = 14.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
-                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
             ) {
                 // 标题行
                 Row(
@@ -668,7 +695,7 @@ private fun AITaskCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = extendedColors.textPrimary,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
@@ -714,7 +741,7 @@ private fun AITaskCard(
                         text = task.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = extendedColors.textSecondary,
-                        maxLines = 2,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

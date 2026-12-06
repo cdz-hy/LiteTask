@@ -1135,36 +1135,35 @@ fun AMapComponentCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            // 地图缩略图
-            Box(
-                modifier = Modifier
-                    .width(108.dp)
-                    .fillMaxHeight()
-                    .heightIn(min = 112.dp)
-                    .background(Color.LightGray),
-                contentAlignment = Alignment.Center
-            ) {
-                if (staticMapUrl != null) {
-                    AsyncImage(
-                        model = staticMapUrl,
-                        contentDescription = "Map",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Default.Map, null, tint = Color.Gray)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 地图缩略图（使用 matchParentSize 跟随真实内容高度，避免 IntrinsicSize.Min 误判 FlowRow 多行换行高度导致底部动作被截断）
+            Box(modifier = Modifier.matchParentSize()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(108.dp)
+                        .fillMaxHeight()
+                        .background(Color.LightGray),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (staticMapUrl != null) {
+                        AsyncImage(
+                            model = staticMapUrl,
+                            contentDescription = "Map",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(Icons.Default.Map, null, tint = Color.Gray)
+                    }
                 }
             }
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    .fillMaxWidth()
+                    .heightIn(min = 112.dp)
+                    .padding(start = 120.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // 标题与编辑/删除操作
