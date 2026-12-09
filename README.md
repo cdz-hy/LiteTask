@@ -2,258 +2,239 @@
 
 <div align="center">
 
-一款轻量化的任务管理应用，基于语音识别和大模型分析简化日程创建流程
+一款轻量化的 Android 智能任务管理应用，融合多源语音识别与 AI Agent 工具调度，将自然语言一步转化为可执行日程。
 
 [中文](README.md) | [English](README.en.md)
 
-[![Release](https://img.shields.io/github/v/release/cdz-hy/LiteTask)](https://github.com/cdz-hy/LiteTask/releases)[![License](https://img.shields.io/github/license/cdz-hy/LiteTask)](LICENSE)[![Android](https://img.shields.io/badge/Android-26%2B-brightgreen)](https://developer.android.com)
+[![Release](https://img.shields.io/github/v/release/cdz-hy/LiteTask)](https://github.com/cdz-hy/LiteTask/releases)
+[![License](https://img.shields.io/github/license/cdz-hy/LiteTask)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-26%2B-brightgreen)](https://developer.android.com)
 
 </div>
 
 ## 应用截图
 
+### 多维视图总览
+
 <div align="center">
 
-| 主界面 | 甘特图视图 | 截止日视图 |
+| 列表视图 | 甘特图视图 | 截止日视图 |
 | :---: | :---: | :---: |
-| <img src="https://github.com/user-attachments/assets/5460e2da-4e0c-498d-9c39-f869d52e67b8" width="200"> | <img src="https://github.com/user-attachments/assets/14e65e12-f036-4533-a25f-73ba837c33db" width="200"> | <img src="https://github.com/user-attachments/assets/b535e79c-a435-48b3-8302-f9520bd7f061" width="200"> |
+| <img src="images/home-timeline.png" width="205"> | <img src="images/home-gantt.png" width="205"> | <img src="images/home-deadline.png" width="205"> |
 
+</div>
 
-| AI 语音录入 (流程) | 任务详情 | 桌面小组件 (样式) |
+### AI 语音录入与 Agent 全流程
+
+<div align="center">
+
+| ① 语音聆听 (MiMo ASR) | ② 识别结果校对 | ③ Agent 并行思考 | ④ 任务与组件确认 |
+| :---: | :---: | :---: | :---: |
+| <img src="images/voice-listening.png" width="160"> | <img src="images/voice-transcript.png" width="160"> | <img src="images/ai-agent-thinking.png" width="160"> | <img src="images/ai-confirm-sheet.png" width="160"> |
+
+</div>
+
+### 规划建议、专注计时与数据洞察
+
+<div align="center">
+
+| 每日日程规划建议 | 专注计时（番茄钟 / 正计时） | 数据统计与个人画像 |
 | :---: | :---: | :---: |
-| <img src="https://github.com/user-attachments/assets/9f27162a-867e-4665-af95-5757aa6e1a1c" width="145"> <img src="https://github.com/user-attachments/assets/490b4c97-49a0-4df1-a618-3f641518b4e2" width="145"> <img src="https://github.com/user-attachments/assets/7695337d-5d24-49b3-af42-11024a6b4040" width="145"> | <img src="https://github.com/user-attachments/assets/346ec807-4071-4329-a9fc-4e7075af4298" width="160"> | <img src="https://github.com/user-attachments/assets/8025f157-527f-4273-8f59-1399445e8bfb" width="100"><br><br><img src="https://github.com/user-attachments/assets/a45c887f-ecb7-4a71-8dad-30078a282760" width="100"><br><br><img src="https://github.com/user-attachments/assets/981309ef-f6b9-4945-bf9d-aebf465d5be3" width="100"> |
+| <img src="images/daily-advice.jpg" width="205"> | <img src="images/focus-timer.jpg" width="205"> | <img src="images/user-analytics.jpg" width="205"> |
 
+</div>
+
+### 任务详情与扩展组件（长截图）
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="250">
+      <img src="images/task-detail.png" width="215">
+    </td>
+    <td align="left" valign="middle">
+      <strong>一站式任务详情抽屉</strong>
+      <ul>
+        <li><b>时间与专注</b>：起止时间与剩余时长一目了然，一键启动番茄钟 / 正计时并累计任务专注时长。</li>
+        <li><b>智能提醒</b>：自动匹配路程缓冲与语义提前量，支持自定义多条闹钟。</li>
+        <li><b>高德路线 & 天气</b>：静态地图缩略图、出行方式、预估耗时距离与目的天气预报，点击直达导航。</li>
+        <li><b>书签 & 凭证卡</b>：网页书签一键打开，会议号、取件码、票务凭证支持一键复制。</li>
+        <li><b>子任务清单</b>：支持完成进度条统计、AI 一键拆解及长按手柄拖拽排序。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 </div>
 
 ## 核心特性
 
 ### AI 智能录入与 Agent 模式
-- 点击说话或输入文本，AI 自动解析任务信息
-- 支持批量任务创建和自然语言识别
-- 实时语音识别，可编辑确认后提交
-- 解析地理位置并在任务中关联地图组件
-- Agent 可自动分析现有日程，支持通过自然语言进行任务修改、延期、批量调整等复杂干预
-- Agent 可识别模糊地点，获取当前定位并检索附近真实地址
-- **多模态输入**：支持选择最多 5 张图片辅助任务分析（需配合多模态模型）
-- **提供商与模型选择**：支持 DeepSeek、小米 MIMO 等多种 LLM，可自定义模型名称
-- **Agent 并行工具调用**：多个工具并发执行，大幅缩短 Agent 响应时间
+- **语音 / 文本 / 多图录入**：支持长语音、自然文本及最多 5 张图片多模态输入，批量解析为结构化任务。
+- **Agent 并行工具调度**：可检索修改历史任务（延期、改期）、解析地名坐标、搜索周边 POI、基于常去地锚点测算真实路程 ETA，并提供多候选地点切换。
+- **可控自动拆解与配提醒**：可在设置中独立开关「自动拆解子任务」与「自动配置提醒」，结合语义与路程耗时生成出发缓冲提醒，确认页支持随时增删微调。
+- **多模型适配与稳定保障**：内置 DeepSeek、小米 MIMO 及通用 OpenAI 兼容接口（可自定义模型），按场景分级扩展输出预算并支持限长自动降级重试与截断提示。
 
-### AI 子任务拆解
-- 针对复杂目标，可借助 AI 将其分解为数条具体、可执行的子任务
-- 支持输入补充说明，按照特定重点或方向进行拆解
-- 支持图片辅助拆解，AI 结合图片内容生成更精准的子任务
-- 可对子任务分析结果进行修改、重排序等
+### 多源语音识别与离线转写
+- 集成 **小米 MiMo-V2.5-ASR**（VAD 整句覆盖预览、异常标点清洗与停录终稿补全）、**讯飞实时语音转写** 与 **Android 原生 STT**。
+- 支持任务内录制**语音备忘录**并执行本地音频解码离线转写（超长录音按静音谷底自动切分）。
 
-### 每日日程建议
-- 每日首次进入应用自动生成个性化日程建议
-- Agent 自主调用 10 种工具（用户画像、未完成任务、路线计算、天气查询等）生成建议
-- 分为短期建议与长期建议，卡片式展示，支持阅读标记
-- 支持关闭 Agent 模式后使用直接生成模式（基础功能）
+### AI 子任务拆解与拖拽管理
+- 针对复杂目标一键拆解为可执行步骤，支持补充提示词与图片辅助分析。
+- 支持编辑、增量追加或重生成，并提供长按手柄拖拽排序与实时进度条反馈。
 
-### 用户数据与画像
-- **数据看板**：任务完成率、分类分布、时间趋势等多维度统计图表
-- **用户画像**：AI 自动分析行为模式，识别身份、行业、活跃时段、性格特征等
-- **常用地址**：基于历史任务自动识别常去地点，辅助路线规划
-- 画像历史记录，追踪个人习惯变化
+### 每日日程规划与专注计时
+- **每日日程建议**：Agent 自主调度 14 类上下文工具（画像、逾期积压、系统日历冲突、空闲时段、精力节律、路线与天气等），生成短期执行与长期节奏建议卡片，支持一键启动专注、AI 拆解或应用建议时段。
+- **专注计时器**：提供番茄钟与正计时双模式，关联具体任务累计专注时长并形成每日与近 7 日统计。
 
-### 多维度可视化
-- **时间线视图**：日常任务概览，左侧色条区分类别
-- **甘特图视图**：时间跨度可视化，把控整体进度
-- **截止日视图**：聚焦紧急任务，按紧急度分组排列
+### 用户数据看板与个人画像
+- **数据概览**：展示任务总数、完成率、按时率、专注时长与任务专注排行。
+- **个人画像与每周自动刷新**：结合近 30 天时间节律、专注峰值与组件习惯推断用户特征与 AI 建议语气，支持每周后台静默自动更新与前后评分对比报告。
+- **空间锚点**：自动沉淀并管理「家 / 公司 / 学校 / 常去」地点，作为路线规划与周边搜索默认起点。
 
-### 任务管理体系
-- 父任务承载目标和时间段，子任务分解具体执行步骤
-- 进度条实时反馈完成情况
-- 支持地图位置、路线规划等多样化附件扩展
-- 支持任务置顶、分类、提醒
+### 多维可视化与定制偏好
+- **列表视图**：左侧分类色条与组件胶囊预览；设置中支持隐藏顶部搜索栏，以及切换「合并排列已过期与未过期未完成任务」。
+- **甘特图视图**：支持日 / 3 日 / 7 日 / 1 月视图与全屏模式，针对短时窄条提供最小可视宽度保护与外部标签自动避让排版。
+- **截止日视图**：按逾期与紧急程度分级呈现，支持逾期项折叠收起。
 
-### 自定义分类与颜色
-- 预置工作、生活、学习、紧急四大分类
-- 支持自定义分类名称、颜色（HEX）
-
-### 任务强提醒
-- 支持自定义提醒时间：任务开始时、截止前n小时/天等
-- 全屏提醒弹窗（锁屏可显示），可配置声音与振动
-
-### 桌面小组件
-- 任务列表小组件：快速查看待办事项
-- 甘特图小组件：时间安排一目了然
-- 截止日小组件：紧急任务桌面提醒
-
-### 数据备份与恢复
-- 全量导出为 JSON 文件（任务、子任务、分类、提醒、组件等）
-- 导入时自动识别重复任务（基于标题+时间+类型指纹），防止数据冗余
-- 分类智能合并，跨设备迁移无缝衔接
+### 扩展组件、强提醒与生态集成
+- **六大扩展组件**：高德路线与天气、网页书签、会议/取件/核销凭证、本地托管文件附件（支持应用内预览与重连）、语音备忘录、周期重复规则。
+- **强提醒与通知快捷操作**：锁屏全屏强提醒弹窗，通知栏直达导航、打开链接与复制取件码。
+- **桌面小组件 & 系统分享**：提供列表 / 甘特 / 截止日三种桌面小组件；支持接收系统外部分享的文本、图片与文件快速建任务或关联已有任务。
+- **日历互通 & ZIP 全量备份**：支持系统日历双向同步及 `.ics` 导入导出；新版 `.zip` 全量备份可将数据库、托管附件与语音文件一并打包并在跨设备恢复时自动重映射路径，兼容 `.json` 导入与指纹去重。
 
 ## 下载安装
 
-前往 [Releases](https://github.com/cdz-hy/LiteTask/releases) 页面下载最新版本 APK
+前往 [Releases](https://github.com/cdz-hy/LiteTask/releases) 页面下载最新版本 APK。
 
 **系统要求**：Android 8.0 (API 26) 及以上
 
 ## 技术实现
 
-### 架构设计
-- **UI 层**：Jetpack Compose + Material Design 3
-- **数据层**：Room Database + Repository 模式
-- **依赖注入**：Hilt
-- **异步处理**：Kotlin Coroutines + Flow
+### 架构与技术栈
+- **UI 层**：Jetpack Compose (Material Design 3) + Navigation Compose
+- **数据层**：Room Database (v10) + Repository 模式 + EncryptedSharedPreferences
+- **依赖注入 & 异步**：Hilt + Kotlin Coroutines & Flow
+- **网络与地图**：Retrofit + OkHttp + Gson + 高德地图 Web 服务 API + Coil
 
-### 核心技术栈
-```
-Kotlin 1.9+
-Jetpack Compose - 声明式 UI
-Room - 本地数据持久化
-Hilt - 依赖注入
-Retrofit + OkHttp - 网络请求框架
-AMap Rest API - 地理编码与周边搜索
-EncryptedSharedPreferences - 安全存储
-```
-
-### AI 与 Agent 集成
-- 支持 DeepSeek 等多种 LLM 提供商，采用适配器模式实现灵活扩展
-- 自然语言解析为结构化任务数据
-- 记录 AI 处理历史
-- Agent 架构，基于 Tool-Calling 机制，实现 AI 对本地数据库（检索/修改）及地图 API 的主动调度
-- 地理辅助，集成高德地图周边搜索 (POI)，实现从“语义”到“坐标”的转换
-- **注意**：AI功能需要在应用「设置」界面中配置您自己的 API Key（如 DeepSeek）。
-
-#### Agent 调用结构
+### AI 与 Agent 调用结构
 
 ```mermaid
 sequenceDiagram
-    participant UI as UI层
+    participant UI as UI 层
     participant Repo as AIRepository
     participant Provider as AIProvider
     participant Agent as AIAgentAssistant
-    participant DB as 数据库/地图API
+    participant Data as 本地库 / 高德 API
 
-    UI->>Repo: 用户输入文本
-    Repo->>Provider: 调用 LLM
-    
-    loop Agent 思考循环
-        Provider-->>Repo: 需要调用工具
-        Repo->>Agent: 执行工具调用
-        Agent->>DB: 查询数据/搜索地点
-        DB-->>Agent: 返回结果
-        Agent-->>Repo: 工具执行结果
-        Repo->>Provider: 继续对话
+    UI->>Repo: 语音 / 文本 / 图片输入
+    Repo->>Provider: 携带配置与工具声明请求 LLM
+
+    loop Agent 并行工具循环
+        Provider-->>Repo: 返回 tool_calls
+        Repo->>Agent: 并发调度工具执行
+        Agent->>Data: 检索历史任务 / 编码地点 / 测算路线
+        Data-->>Agent: 结构化返回结果
+        Agent-->>Repo: 回填 tool 消息
+        Repo->>Provider: 继续推理或强制收敛
     end
-    
-    Provider-->>Repo: 返回最终任务列表
-    Repo-->>UI: 展示结果
+
+    Provider-->>Repo: 输出结构化 JSON 任务数组
+    Repo-->>UI: 解析组件、子任务与提醒并展示确认页
 ```
 
-**核心组件**：
-- **AIRepository**：协调 AI 调用流程
-- **AIProvider**：对接 LLM API（DeepSeek 等）
-- **AIAgentAssistant**：提供工具定义和执行（查询任务、搜索地点等）
-- **任务分析工具集**：get_recent_tasks、search_tasks、get_task_details、get_categories、get_user_location、search_nearby_location
-- **日程建议工具集**：get_user_profile、get_incomplete_tasks、get_task_details、search_completed_similar_tasks、get_user_location、calculate_route、get_weather、search_nearby_location、get_categories、get_past_task_performance
+- **AI 提供方适配器**：[AIProviderFactory.kt](app/src/main/java/com/litetask/app/data/ai/AIProviderFactory.kt) 统一调度 `DeepSeekProvider`、`XiaoMiProvider` 与 `OpenAICompatibleProvider`。
+- **任务分析工具集 (8 个)**：`get_recent_tasks`、`search_tasks`、`get_task_details`、`get_categories`、`get_user_location`、`search_nearby_location`、`geocode_location`、`calculate_route`。
+- **日程建议工具集 (14 个)**：`get_user_profile`、`get_incomplete_tasks`、`get_overdue_tasks`、`get_task_details`、`find_free_time_slots`、`get_focus_and_energy_pattern`、`search_task_history`、`get_previous_schedule_advice`、`get_system_calendar_events`、`get_user_location`、`geocode_location`、`calculate_route`、`get_weather`、`search_nearby_location`。
+- **说明**：AI 与地图能力需在应用「设置」中配置个人 API Key 后启用，密钥仅经 `EncryptedSharedPreferences` 加密保存于本地。
 
 ### 数据模型
-```kotlin
+
+```text
 Task (任务主表)
-├── id, title, description, startTime, deadline
-├── isDone, isPinned, isExpired, categoryId
-└── createdAt, completedAt, expiredAt
+├── id, title, description, start_time, deadline
+├── is_done, is_pinned, is_expired, category_id
+├── created_at, completed_at, expired_at
+└── original_voice_text, total_focus_seconds
 
-SubTask (子任务表)              Category (分类表)
-├── taskId (FK)                 ├── id, name, colorHex
-├── content, isCompleted        └── iconName, isDefault
-└── sortOrder
+SubTask (子任务表)               Category (分类表)
+├── task_id (FK)                  ├── id, name, color_hex
+├── content, is_completed         └── icon_name, is_default
+└── sort_order
 
-Reminder (提醒表)               TaskComponent (组件表)
-├── taskId (FK)                 ├── taskId (FK), componentType
-├── triggerAt, label            └── dataPayload (JSON), createdAt
-└── isFired
+Reminder (提醒表)                TaskComponent (扩展组件表)
+├── task_id (FK)                  ├── task_id (FK), component_type
+├── trigger_at, label             └── data_payload (JSON), created_at
+└── is_fired
 
-AIHistory (AI 历史表)           DailyScheduleAdvice (日程建议表)
-├── content, sourceType         ├── createdAt, shortTermJson
-└── parsedCount, isSuccess      ├── longTermJson, isRead
-                                └── generationStatus
+FocusSession (专注记录表)        DailyScheduleAdvice (每日建议表)
+├── task_id (FK), mode            ├── created_at, short_term_json
+├── planned_seconds               ├── long_term_json, is_read
+├── actual_seconds, completed     └── generation_status
+└── started_at, ended_at
 
-UserProfile (用户画像表)        UserLocation (常用地址表)
-├── userIdentity, industry      ├── name, address, lat, lng
-├── personalityTraits           └── frequency, lastUsedAt
-├── peakHours, taskStats
-└── transportMode, confidence
+AIHistory (AI 历史表)            UserProfileHistory / UserLocation
+├── content, source_type          ├── identity, industry, travel_preference
+├── parsed_count, is_success      ├── delay_index, plan_ability, stress_level
+└── target_title, image_count     └── name, address, lat, lng, location_type
 ```
 
 ## 项目结构
 
-```
+```text
 app/src/main/java/com/litetask/app/
 ├── data/
-│   ├── ai/              # AI 提供商适配与 Agent 助手
-│   ├── local/           # Room DAO & Database
-│   ├── model/           # 数据模型
-│   ├── remote/          # 网络 API
-│   ├── repository/      # 数据仓库
-│   └── speech/          # 语音识别
-├── di/                  # Hilt 依赖注入
-├── reminder/            # 提醒调度与通知
+│   ├── ai/              # AI 提供商适配、Agent 助手、画像与建议引擎
+│   ├── local/           # Room DAO、数据库迁移与安全偏好存储
+│   ├── model/           # 数据实体与组件业务模型
+│   ├── remote/          # 高德地理 / 路线 / 天气网络接口
+│   ├── repository/      # 任务、AI、备份与位置仓库
+│   └── speech/          # 小米 MiMo ASR、讯飞转写与 Android STT
+├── di/                  # Hilt 依赖注入模块
+├── reminder/            # 闹钟调度、强提醒广播与通知快捷操作
 ├── ui/
-│   ├── backup/          # 数据备份与恢复
-│   ├── components/      # 可复用组件
-│   ├── home/            # 主页 (Timeline/Gantt/Deadline)
-│   ├── search/          # 搜索界面
-│   ├── settings/        # 设置界面
-│   ├── userdata/        # 用户数据与画像
-│   └── theme/           # Material 3 主题
-├── util/                # 工具类
-└── widget/              # 桌面小组件 (列表/甘特/截止)
+│   ├── about/           # 关于页面
+│   ├── agent/           # 每日日程建议展示交互
+│   ├── backup/          # ZIP/JSON 备份恢复与日历互通
+│   ├── components/      # 首页三视图、专注计时、详情抽屉与组件卡片
+│   ├── history/         # AI 解析历史页面
+│   ├── home/            # 主页状态管理与列表组装逻辑
+│   ├── permissions/     # 权限引导界面
+│   ├── search/          # 全局多维搜索
+│   ├── settings/        # AI / 语音 / 地图与界面偏好设置
+│   ├── state/           # 共享界面状态
+│   ├── theme/           # Material 3 动态主题与扩展配色
+│   ├── userdata/        # 数据统计看板与个人画像页面
+│   └── util/            # UI 辅助与颜色工具
+├── util/                # 音频解码、ICS 日历、系统分享解析与备份归档助手
+└── widget/              # 桌面小组件 (列表 / 甘特图 / 截止日)
 ```
-
-## 开发环境
-
-- Android Studio Hedgehog 或更高版本
-- Kotlin 1.9+
-- Gradle 8.0+
-- JDK 17+
-- Android SDK 26+
 
 ## 构建项目
 
+- **环境要求**：Android Studio Hedgehog+、Kotlin 1.9.22、JDK 17+、Android SDK 34（最低支持 API 26）
+
 ```bash
-# 克隆仓库
+# 1. 克隆仓库
 git clone https://github.com/cdz-hy/LiteTask.git
 
-# 打开项目
-# 使用 Android Studio 打开项目根目录
+# 2. 编译 Debug 包与运行纯 JVM 单元测试
+./gradlew testDebugUnitTest assembleDebug
 
-# 构建运行
-# 点击 Run 按钮或使用命令行
-./gradlew assembleDebug
-
-# 配置 API Key
-#  安装应用后在设置界面配置 DeepSeek API Key 等以启用 AI 功能
-
+# 3. 安装应用后在「设置」中按需配置 AI / 语音识别 / 高德地图 API Key
 ```
 
 ## 主要依赖
 
 | 库 | 版本 | 用途 |
 |---|---|---|
-| Jetpack Compose | 1.5+ | UI 框架 |
-| Room | 2.6+ | 数据库 |
-| Hilt | 2.48+ | 依赖注入 |
-| Retrofit | 2.9+ | 网络请求 |
-| OkHttp | 4.12+ | HTTP 客户端 |
-| Kotlin Coroutines | 1.7+ | 异步编程 |
-| Gson | 2.10+ | JSON 序列化 |
+| Jetpack Compose BOM | 2024.02.00 | Material 3 声明式 UI |
+| Room | 2.6.1 | 本地持久化与迁移 |
+| Hilt | 2.50 | 依赖注入 |
+| Retrofit / OkHttp | 2.9.0 / 4.12.0 | AI / 语音 / 地图网络请求 |
+| Kotlin Coroutines & Serialization | 1.9 / 1.6.2 | 异步并发与序列化 |
+| Security Crypto | 1.1.0-alpha06 | API Key 本地加密存储 |
+| Coil / Reorderable | 2.6.0 / 0.9.6 | 图片加载与子任务拖拽排序 |
 
-## 设计理念
+## 贡献与开源协议
 
-### Material Design 3
-- 遵循 Google Material Design 3 规范
-- 大圆角、动态取色、模态浮层
-- 流畅的微交互动效
-
-## 贡献指南
-
-欢迎提交 [Issues](https://github.com/cdz-hy/LiteTask/issues) 和 Pull Request
-
-## 许可证
-
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情
+欢迎提交 [Issues](https://github.com/cdz-hy/LiteTask/issues) 与 Pull Request。本项目基于 MIT 协议开源，详见 [LICENSE](LICENSE)。
