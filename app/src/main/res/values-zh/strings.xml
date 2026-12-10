@@ -1,0 +1,419 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LiteTask</string>
+    <string name="share_save_to_litetask">保存到 LiteTask</string>
+
+    <!-- 通用字符串 -->
+    <string name="search_hint">搜索任务...</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">确定</string>
+    <string name="save">保存</string>
+    <string name="edit">编辑</string>
+    <string name="delete">删除</string>
+    <string name="close">关闭</string>
+    <string name="refresh">刷新</string>
+    <string name="retry">重试</string>
+
+    <!-- 任务类型 -->
+    <string name="task_type_work">工作</string>
+    <string name="task_type_life">生活</string>
+    <string name="task_type_urgent">紧急</string>
+    <string name="task_type_study">学习</string>
+    <string name="task_type_health">健康</string>
+    <string name="task_type_dev">开发</string>
+
+    <!-- 任务操作 -->
+    <string name="pin_task">置顶任务</string>
+    <string name="unpin_task">取消置顶</string>
+    <string name="mark_done">完成任务</string>
+    <string name="mark_undone">标记未完成</string>
+    <string name="delete_task">删除任务</string>
+    <string name="add_subtask">添加新的子任务...</string>
+    <string name="no_subtasks_hint">暂无子任务</string>
+
+    <!-- 任务状态提示 -->
+    <string name="task_cannot_pin_completed">已完成的任务不能置顶</string>
+    <string name="task_cannot_pin_expired">已过期的任务不能置顶</string>
+    <string name="task_cannot_undone_expired">已过期任务不能标记为未完成</string>
+    <string name="task_fixed_top">将此任务固定在列表顶部</string>
+    <string name="task_expired_cannot_pin">截止时间早于当前的任务不能置顶</string>
+
+    <!-- 新增任务状态 -->
+    <string name="task_status_pending">待处理</string>
+    <string name="task_status_in_progress">进行中</string>
+    <string name="task_status_completed">已完成</string>
+    <string name="task_status_expired">已过期</string>
+    <string name="task_status_not_started">未开始</string>
+
+    <!-- 过期任务操作 -->
+    <string name="reactivate_expired_task">重新激活</string>
+    <string name="set_new_deadline">设置新截止时间</string>
+    <string name="expired_task_hint">此任务已过期，您可以标记完成或重新设置截止时间</string>
+    <string name="expired_tasks_section">已过期任务</string>
+    <string name="expired_tasks_header">已过期</string>
+
+    <!-- 时间相关 -->
+    <string name="start_time">开始时间</string>
+    <string name="deadline">截止时间</string>
+    <string name="start_date">开始日期</string>
+    <string name="deadline_date">截止日期</string>
+    <string name="start_time_label">开始时间</string>
+    <string name="deadline_time">截止时间</string>
+    <string name="date_format">MM月dd日</string>
+    <string name="time_format">HH:mm</string>
+    <string name="date_time_format">MM/dd HH:mm</string>
+    <string name="full_date_format">yyyy年MM月dd日 E</string>
+    <string name="hours_left">小时</string>
+    <string name="today">今天</string>
+    <string name="tomorrow">明天</string>
+    <string name="future">未来</string>
+    <string name="now_time">现在: %1$s</string>
+    <string name="time_range_format_same_day">%1$s - %2$s</string>
+    <string name="time_range_format_diff_day">%1$s - %2$s</string>
+    <string name="overdue">已逾期</string>
+    <string name="within_24h">24h内</string>
+
+    <!-- 表单字段 -->
+    <string name="task_title">任务标题</string>
+    <string name="task_title_placeholder">例如：完成项目报告</string>
+    <string name="task_description">任务描述（可选）</string>
+    <string name="task_description_placeholder">添加更多详细信息...</string>
+    <string name="task_type">任务类型</string>
+    <string name="edit_task">编辑任务</string>
+
+    <!-- 提示信息 -->
+    <string name="warning_deadline_before_start">截止时间必须晚于开始时间</string>
+    <string name="duration_info">预计时长: %1$s天 %2$s小时</string>
+    <string name="duration_info_hours">预计时长: %1$s小时</string>
+    <string name="urgent_task_label">紧急任务</string>
+    <string name="duration_label">时长: %1$d 小时</string>
+    <string name="urgent_tasks_today_count">今天有 %1$d 个任务必须完成</string>
+
+    <!-- 界面标签 -->
+    <string name="archived">已完成</string>
+    <string name="advanced_options">高级选项</string>
+    <string name="expand_advanced_options">展开高级选项</string>
+    <string name="collapse_advanced_options">收起高级选项</string>
+    <string name="countdown_label">倒计时中</string>
+    <string name="ai_recognition_result">AI 识别结果</string>
+    <string name="parsed_key_information">已解析关键信息</string>
+    <string name="parsed_tasks_count">识别到 %1$d 个任务</string>
+    <string name="modify">修改</string>
+    <string name="new_task">新增</string>
+    <string name="confirm_add_count">确认添加 (%1$d)</string>
+    <string name="gantt_chart_title">甘特图</string>
+    <string name="fullscreen">全屏显示</string>
+    <string name="back">返回</string>
+    <string name="today_view">今日视图</string>
+    <string name="three_day_view">3日视图</string>
+    <string name="seven_day_view">7日视图</string>
+    <string name="one_month_view">1月视图</string>
+
+    <!-- 按钮文字 -->
+    <string name="create_task">创建任务</string>
+    <string name="confirm_add">确认添加</string>
+    <string name="confirm_modify">确认修改</string>
+
+    <!-- 视图选项 -->
+    <string name="view_list">列表</string>
+    <string name="view_gantt">甘特</string>
+    <string name="view_deadline">截止</string>
+
+    <!-- 任务详情 -->
+    <string name="subtasks_steps">子任务 / 步骤</string>
+    <string name="deadline_label">截止: %1$s</string>
+    <string name="next_action_prefix">下一步:</string>
+
+    <!-- 其他 -->
+    <string name="menu">菜单</string>
+    <string name="profile">个人资料</string>
+    <string name="tasks_count">%1$d 个任务</string>
+    <string name="pending_tasks_count">%1$d 个待办</string>
+    <string name="pull_to_refresh">下拉刷新</string>
+    <string name="add_task">添加任务</string>
+    <string name="voice_add_task">语音添加任务</string>
+
+    <!-- 时间单位 -->
+    <string name="minutes_short">分钟</string>
+    <string name="hours_short">小时</string>
+    <string name="days_short">天</string>
+    <string name="pin">置顶</string>
+
+    <!-- 截止视图 -->
+    <string name="deadline_overview">截止任务概览</string>
+    <string name="deadline_total_tasks">共 %d 个待完成任务</string>
+    <string name="deadline_urgent">紧急截止</string>
+    <string name="deadline_soon">临近截止</string>
+    <string name="deadline_future">未来任务</string>
+    <string name="deadline_urgent_short">紧急</string>
+    <string name="deadline_soon_short">临近</string>
+    <string name="deadline_future_short">未来</string>
+    <string name="deadline_urgent_label">紧急</string>
+
+    <!-- 语音录制对话框 -->
+    <string name="voice_listening">正在聆听...</string>
+    <string name="voice_recognizing">实时识别中...</string>
+    <string name="voice_analyzing">AI 正在分析...</string>
+    <string name="voice_result">识别结果</string>
+    <string name="voice_realtime_recognition">实时识别</string>
+    <string name="voice_edit_placeholder">点击编辑识别结果...</string>
+    <string name="voice_edit_hint">可点击上方文本框进行修改</string>
+    <string name="voice_example_hint">试试说: \"13号上午十点报告要截止了...\"</string>
+    <string name="voice_no_recognition">未能识别到语音</string>
+    <string name="voice_check_microphone">请确保麦克风正常工作，并清晰地说出内容</string>
+    <string name="voice_confirm_add">确认添加</string>
+    <string name="voice_close">关闭</string>
+    <string name="voice_finish">我说完了</string>
+    <string name="voice_no_content">未识别到语音内容</string>
+    <string name="voice_source_hint">当前使用 %s 进行识别</string>
+
+    <!-- 语音识别错误提示 -->
+    <string name="error_speech_appid_not_exist">App ID 不存在，请检查设置</string>
+    <string name="error_speech_appid_disabled">App ID 已被禁用</string>
+    <string name="error_speech_no_permission">没有实时语音转写权限，请在讯飞开放平台开通</string>
+    <string name="error_speech_apikey_invalid">API Key 无效，请检查设置</string>
+    <string name="error_speech_signa_invalid">签名无效，请检查 API Key 是否正确</string>
+    <string name="error_speech_timestamp_expired">时间戳过期，请检查系统时间</string>
+    <string name="error_speech_quota_exhausted">转写时长已用完，请充值</string>
+    <string name="error_speech_concurrent_limit">并发数超限，请稍后重试</string>
+    <string name="error_speech_not_configured">语音识别服务未配置</string>
+    <string name="error_speech_network">网络连接失败，请检查网络</string>
+    <string name="error_speech_timeout">连接超时，请稍后重试</string>
+    <string name="error_speech_unknown">语音识别失败，请重试</string>
+    <string name="speech_error_title">语音识别错误</string>
+
+    <!-- 设置界面 -->
+    <string name="settings">设置</string>
+    <string name="ai_provider">AI 提供商</string>
+    <string name="api_key">API Key</string>
+    <string name="test_connection">测试连通性</string>
+    <string name="connection_success">连接成功</string>
+    <string name="save_settings">保存设置</string>
+    <string name="ai_save_settings">保存大模型设置</string>
+    <string name="settings_saved">AI 设置保存成功</string>
+    <string name="settings_save_failed">保存失败: %s</string>
+    <string name="please_enter_api_key">请输入 API Key</string>
+    <string name="api_key_not_configured">请先在设置中配置大模型 API Key</string>
+    <string name="go_to_settings">去设置</string>
+
+    <!-- 搜索界面 -->
+    <string name="search_placeholder">搜索任务标题、描述、子任务...</string>
+    <string name="clear_all">清除全部</string>
+    <string name="apply_filter">应用筛选</string>
+
+    <!-- Toast 提示 -->
+    <string name="task_deleted">任务已删除</string>
+    <string name="task_updated">任务已更新</string>
+    <string name="task_cannot_pin_done">已完成的任务不能置顶</string>
+    <string name="task_pinned">已置顶</string>
+    <string name="task_unpinned">已取消置顶</string>
+
+    <!-- 错误提示 -->
+    <string name="ai_analysis_failed">AI 分析失败</string>
+    <string name="error_api_key_invalid">API Key 无效，请在设置中检查并重新配置</string>
+    <string name="error_api_key_not_set">请先在设置中配置大模型 API Key</string>
+    <string name="error_api_key_permission">API Key 权限不足，请检查账户状态</string>
+    <string name="error_rate_limit">请求过于频繁，请稍后再试</string>
+    <string name="error_network">网络连接失败，请检查网络设置</string>
+    <string name="error_timeout">请求超时，请稍后重试</string>
+    <string name="error_ai_analysis">AI 分析失败，请稍后重试</string>
+    <string name="error_connection_failed">连接失败</string>
+
+    <!-- 设置界面新增 -->
+    <string name="ai_config">AI 配置</string>
+    <string name="enable_ai_agent">开启智能助手深度处理 (Agent)</string>
+    <string name="enable_ai_agent_desc">让助手帮您查旧任务、看当前位置并自动搜周边地点（更聪明但更耗流量与额度）</string>
+    <string name="enable_ai_auto_subtasks">识别任务时自动拆解子任务</string>
+    <string name="enable_ai_auto_subtasks_desc">开启后，AI 识别复杂待办时将自动拆解执行步骤并在确认页展示</string>
+    <string name="enable_ai_auto_reminders">识别任务时自动配置提醒</string>
+    <string name="enable_ai_auto_reminders_desc">开启后，将根据语义（如提前半小时）及路线耗时自动预选提醒</string>
+    <string name="enable_auto_profile_analysis">每周后台自动更新个人画像</string>
+    <string name="enable_auto_profile_analysis_desc">开启后，若距上次生成画像超过 7 天，进入应用时将在后台静默刷新分析</string>
+    <string name="verifying_connection">正在验证连通性...</string>
+    <string name="key_stored_locally">Key 仅存储在本地</string>
+
+    <!-- 搜索界面新增 -->
+    <string name="search_results_count">找到 %d 个任务</string>
+    <string name="active_tasks_count">未完成 (%d)</string>
+    <string name="done_tasks_count">已完成 (%d)</string>
+    <string name="no_matching_tasks">未找到匹配的任务</string>
+    <string name="filter_criteria">筛选条件</string>
+    <string name="date_range">日期范围</string>
+    <string name="recent_7_days">最近7天</string>
+    <string name="recent_30_days">最近30天</string>
+
+    <!-- AI 识别相关 -->
+    <string name="ai_no_task_recognized">未能识别出任务</string>
+    <string name="ai_no_task_info">AI 未能从您的描述中提取任务信息\n请尝试更清晰地描述任务内容</string>
+    <string name="ai_try_saying">试试这样说：</string>
+    <string name="ai_example_tasks">• \"明天下午3点开会\"\n• \"周五前完成报告\"\n• \"下周一上午10点面试\"</string>
+
+    <!-- 时长格式化 -->
+    <string name="duration_minutes">%d 分钟</string>
+    <string name="duration_hours_only">%d 小时</string>
+    <string name="duration_days_hours">%1$d 天 %2$d 小时</string>
+
+    <!-- 截止视图 -->
+    <string name="no_upcoming_deadlines">没有即将截止的任务</string>
+
+    <!-- 空状态提示 -->
+    <string name="no_tasks_yet">暂无任务</string>
+    <string name="no_tasks_hint">点击右下角按钮添加你的第一个任务</string>
+
+    <!-- 搜索界面提示 -->
+    <string name="try_adjust_filters">尝试调整搜索条件或筛选选项</string>
+
+    <!-- 日期范围选项 -->
+    <string name="date_range_selected">已选择</string>
+
+    <!-- 语音识别设置 -->
+    <string name="speech_config">语音识别配置</string>
+    <string name="speech_provider">语音识别服务</string>
+    <string name="speech_credentials">服务凭证</string>
+    <string name="speech_test_connection">测试连接</string>
+    <string name="speech_save_settings">保存语音设置</string>
+    <string name="speech_settings_saved">语音识别设置已保存</string>
+    <string name="speech_not_configured">请先配置语音识别服务</string>
+    <string name="speech_credential_empty">请填写所有必填凭证</string>
+    <string name="speech_provider_xunfei">讯飞-实时语音转写标准版</string>
+
+    <!-- 文字输入对话框 -->
+    <string name="text_input_title">AI 任务分析</string>
+    <string name="text_input_subtitle">输入你的计划，AI 将自动识别\n时间、任务类型并设置提醒</string>
+    <string name="text_input_placeholder">例如：明天上午10点去开会...</string>
+    <string name="text_input_analyze">开始分析</string>
+    <string name="text_input_analyzing">分析中...</string>
+    <string name="text_add_task">文字添加任务</string>
+
+    <!-- 提醒设置与通知 -->
+    <string name="reminder_settings">提醒设置</string>
+    <string name="reminder_none">不提醒</string>
+    <string name="reminder_at_start">任务开始时</string>
+    <string name="reminder_before_start_1h">开始前1小时</string>
+    <string name="reminder_before_start_1d">开始前1天</string>
+    <string name="reminder_before_end_1h">截止前1小时</string>
+    <string name="reminder_before_end_1d">截止前1天</string>
+    <string name="reminder_custom">自定义提醒</string>
+    <string name="reminder_custom_add">添加自定义提醒</string>
+    <string name="reminder_before_start">开始前</string>
+    <string name="reminder_before_end">截止前</string>
+    <string name="reminder_unit_minutes">分钟</string>
+    <string name="reminder_unit_hours">小时</string>
+    <string name="reminder_unit_days">天</string>
+    <string name="reminder_selected_count">已选择 %d 个提醒</string>
+    <string name="reminder_time_invalid">提醒时间无效（早于当前时间）</string>
+    <string name="task_reminders">任务提醒</string>
+    <string name="no_reminders_set">未设置提醒</string>
+    <string name="reminder_got_it">我知道了</string>
+    <string name="reminder_complete_now">立即完成</string>
+
+    <!-- 提醒通知 -->
+    <string name="reminder_default">任务即将到期，请注意查看</string>
+    <string name="reminder_urgent_default">紧急任务即将到期！</string>
+    <string name="reminder_work_default">工作任务提醒</string>
+    <string name="reminder_study_default">学习任务提醒</string>
+    <string name="reminder_life_default">生活任务提醒</string>
+    <string name="notification_channel_normal_name">任务提醒</string>
+    <string name="notification_channel_normal_desc">普通任务的到期前提醒</string>
+    <string name="notification_channel_urgent_name">紧急任务提醒</string>
+    <string name="notification_channel_urgent_desc">紧急任务的强提醒和声音通知</string>
+
+    <!-- 权限相关 -->
+    <string name="permission_alarm_title">需要精确闹钟权限</string>
+    <string name="permission_alarm_message">为了确保任务提醒准时送达，请允许 LiteTask 设置精确闹钟</string>
+    <string name="permission_notification_title">需要通知权限</string>
+    <string name="permission_notification_message">为了接收任务提醒，请允许 LiteTask 发送通知</string>
+    <string name="go_to_permission_settings">去设置</string>
+
+    <!-- 提醒权限设置 -->
+    <string name="reminder_permission_settings">提醒权限设置</string>
+    <string name="reminder_permission_guide">为确保提醒正常工作，请完成以下设置：</string>
+    <string name="permission_notification_status">通知权限</string>
+    <string name="permission_alarm_status">精确闹钟权限</string>
+    <string name="permission_granted">已授权</string>
+    <string name="permission_denied">未授权</string>
+    <string name="permission_battery_optimization">电池优化</string>
+    <string name="permission_battery_hint">建议设置为\"无限制\"以确保后台提醒正常</string>
+    <string name="permission_autostart">自启动权限</string>
+    <string name="permission_autostart_hint">部分手机需要开启自启动才能收到提醒</string>
+
+    <!-- 小组件相关 -->
+    <string name="widget_task_list_title">待办</string>
+    <string name="widget_task_list_description">显示未完成的任务列表，支持快速标记完成</string>
+    <string name="widget_gantt_title">进度</string>
+    <string name="widget_gantt_description">以进度条形式显示今日任务进度</string>
+    <string name="widget_deadline_title">截止</string>
+    <string name="widget_deadline_description">显示即将截止的任务，提醒紧急事项</string>
+    <string name="widget_no_tasks">暂无待办</string>
+    <string name="widget_no_tasks_today">今日无任务</string>
+    <string name="widget_no_deadlines">暂无截止</string>
+    <string name="widget_urgent_24h">紧急</string>
+    <string name="widget_urgent_48h">临近</string>
+    <string name="widget_remaining_time">剩余</string>
+    <string name="widget_progress_format">%1$d/%2$d</string>
+    <string name="mark_complete">标记完成</string>
+    <string name="pinned">已置顶</string>
+    <string name="widget_task_completed">任务已完成</string>
+    <string name="widget_task_complete_failed">操作失败</string>
+    <string name="widget_task_undone">已撤销完成</string>
+    <string name="widget_task_not_started">任务未开始</string>
+    <string name="widget_task_in_progress">时长已过 %1$d%%</string>
+    <string name="widget_task_ended">任务已结束</string>
+    <string name="widget_task_done">任务已完成</string>
+    <string name="widget_task_expired">任务已过期</string>
+    <string name="widget_filter_all">全部</string>
+    <string name="widget_filter_today">今日</string>
+    <string name="widget_preview_deadline_task1">交付产品演示视频</string>
+    <string name="widget_preview_deadline_time1">今天 23:59</string>
+    <string name="widget_preview_deadline_task2">评审下周迭代方案</string>
+    <string name="widget_preview_deadline_time2">明天 18:00</string>
+    <string name="widget_preview_deadline_task3">Kotlin 深研笔记</string>
+    <string name="widget_preview_single_task">前端界面开发</string>
+    <string name="widget_preview_gantt_task1">UI 组件库搭建</string>
+    <string name="widget_preview_gantt_status1">时长已过 65%</string>
+    <string name="widget_preview_gantt_task2">接口联调与测试</string>
+    <string name="widget_preview_list_task1">完成项目周报</string>
+    <string name="widget_preview_list_task2">Kotlin 协程学习</string>
+    <string name="widget_preview_list_task3">发送周报邮件</string>
+
+    <!-- 快捷方式与控制中心磁贴 -->
+    <string name="shortcut_voice_short">语音添加</string>
+    <string name="shortcut_voice_long">AI 语音识别添加任务</string>
+    <string name="shortcut_text_short">文字分析</string>
+    <string name="shortcut_text_long">AI 文本解析创建任务</string>
+    <string name="shortcut_manual_short">新建任务</string>
+    <string name="shortcut_manual_long">快速添加任务</string>
+    <string name="tile_quick_add_label">快速记事</string>
+
+    <!-- AI 历史记录 -->
+    <string name="ai_history">AI 分析历史</string>
+    <string name="ai_history_subtitle">查看全部 AI 语音、文本解析、拆解与日程建议记录</string>
+    <string name="ai_history_empty">暂无 AI 分析记录</string>
+    <string name="ai_history_empty_filtered">没有符合筛选条件的记录</string>
+    <string name="ai_history_clear_all">清空历史记录</string>
+    <string name="ai_history_clear_failed">清理失败记录</string>
+    <string name="ai_history_clear_confirm">确认要清空所有的 AI 分析记录吗？此操作不可撤销。</string>
+    <string name="ai_history_clear_failed_confirm">确认清理全部 %d 条失败的分析记录吗？</string>
+    <string name="ai_history_delete_confirm">确认要删除这条历史记录吗？</string>
+    <string name="ai_history_copy_success">内容已复制到剪贴板</string>
+    <string name="ai_history_source_voice">语音输入</string>
+    <string name="ai_history_source_text">文本输入</string>
+    <string name="ai_history_source_subtask">子任务拆解</string>
+    <string name="ai_history_parsed_tasks">解析出 %d 个任务</string>
+    <string name="ai_history_parsed_subtasks">拆解出 %d 个步骤</string>
+    <string name="ai_history_parsed_zero">未识别出任务</string>
+    <string name="ai_history_status_failed">分析失败</string>
+    <string name="ai_history_detail">记录详情</string>
+    <string name="ai_history_reuse_prompt">重新编辑/解析</string>
+
+    <!-- 数据管理 -->
+    <string name="data_backup">数据管理</string>
+    <string name="export_data">导出完整备份</string>
+    <string name="export_data_desc">把全部任务、分类、专注统计、常去地点、个人画像、AI 解析历史与日程建议打包保存为本地备份文件，方便换机或防丢失。</string>
+    <string name="import_data">从备份恢复</string>
+    <string name="import_data_desc">从本地备份文件恢复数据，已有的任务和常去地点会自动合并去重。</string>
+    <string name="export_success">数据导出成功</string>
+    <string name="export_fail">导出失败</string>
+    <string name="import_success_fmt">成功导入 %1$d 条数据，跳过 %2$d 条重复数据</string>
+    <string name="import_fail">导入失败</string>
+</resources>

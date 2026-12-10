@@ -1,11 +1,13 @@
 package com.litetask.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import com.litetask.app.util.AppLocaleManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +48,10 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
     
     // 用于从外部（如通知或小组件）传递的动作、视图、任务ID或分享落地载荷
     private var pendingTaskId = mutableStateOf<Long?>(null)
@@ -417,6 +423,7 @@ private fun SearchScreenWrapper(
     val amapKey by homeViewModel.amapKey.collectAsState()
     val amapRouteActions = com.litetask.app.ui.home.rememberAMapRouteActions(homeViewModel)
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     
     com.litetask.app.ui.search.SearchScreen(
         onBack = { navController.popBackStack() },
@@ -425,20 +432,24 @@ private fun SearchScreenWrapper(
         },
         onDeleteClick = { task ->
             homeViewModel.deleteTask(task)
-            Toast.makeText(context, "任务已删除", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (isZh) "任务已删除" else "Task deleted", Toast.LENGTH_SHORT).show()
         },
         onEditClick = { task ->
             onTaskToEditChange(task)
         },
         onPinClick = { task ->
             if (task.isDone) {
-                Toast.makeText(context, "已完成的任务不能置顶", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (isZh) "已完成的任务不能置顶" else "Completed tasks cannot be pinned", Toast.LENGTH_SHORT).show()
             } else {
                 // 允许未完成任务和已过期任务置顶（在各自区域内）
                 homeViewModel.updateTask(task.copy(isPinned = !task.isPinned))
                 Toast.makeText(
                     context,
-                    if (task.isPinned) "已取消置顶" else "已置顶",
+                    if (task.isPinned) {
+                        if (isZh) "已取消置顶" else "Unpinned"
+                    } else {
+                        if (isZh) "已置顶" else "Pinned"
+                    },
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -474,7 +485,7 @@ private fun SearchScreenWrapper(
                     onGenerateSubTasks = { transcript ->
                         homeViewModel.generateSubTasksWithContext(
                             task = composite.task,
-                            additionalContext = "参考语音备忘内容：\n$transcript"
+                            additionalContext = if (isZh) "参考语音备忘内容：\n$transcript" else "Voice note transcript:\n$transcript"
                         )
                     }
                 ),
@@ -482,7 +493,7 @@ private fun SearchScreenWrapper(
                 onDelete = {
                     homeViewModel.deleteTask(it)
                     onSelectedTaskIdChange(null)
-                    Toast.makeText(context, "任务已删除", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "任务已删除" else "Task deleted", Toast.LENGTH_SHORT).show()
                 },
                 onUpdateTask = { homeViewModel.updateTaskWithStatusTracking(composite.task, it) },
                 onUpdateSubTask = { sub, isCompleted ->
@@ -559,7 +570,7 @@ private fun SearchScreenWrapper(
                 onTaskToEditChange(null)
                 editTaskReminders = emptyList()
                 editTaskComponents = emptyList()
-                Toast.makeText(context, "任务已更新", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (isZh) "任务已更新" else "Task updated", Toast.LENGTH_SHORT).show()
             },
             onConfirmWithReminders = { task, reminderConfigs ->
                 homeViewModel.updateTaskWithReminders(task, reminderConfigs)
@@ -567,7 +578,7 @@ private fun SearchScreenWrapper(
                 onTaskToEditChange(null)
                 editTaskReminders = emptyList()
                 editTaskComponents = emptyList()
-                Toast.makeText(context, "任务已更新", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (isZh) "任务已更新" else "Task updated", Toast.LENGTH_SHORT).show()
             },
             onConfirmWithComponents = { task, reminderConfigs, components ->
                 homeViewModel.updateTaskWithComponents(task, reminderConfigs, components)
@@ -575,7 +586,7 @@ private fun SearchScreenWrapper(
                 onTaskToEditChange(null)
                 editTaskReminders = emptyList()
                 editTaskComponents = emptyList()
-                Toast.makeText(context, "任务已更新", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (isZh) "任务已更新" else "Task updated", Toast.LENGTH_SHORT).show()
             }
         )
     }
