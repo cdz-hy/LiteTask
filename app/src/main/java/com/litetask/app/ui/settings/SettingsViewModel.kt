@@ -7,6 +7,7 @@ import com.litetask.app.R
 import com.litetask.app.data.ai.AIProviderFactory
 import com.litetask.app.data.local.PreferenceManager
 import com.litetask.app.data.speech.SpeechProviderFactory
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.CalendarSyncPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import com.litetask.app.data.model.Category
+import com.litetask.app.data.model.SettingsBackupPayload
+import com.litetask.app.data.model.SettingsBackupSummary
+import com.litetask.app.data.model.SettingsImportStats
 import com.litetask.app.data.repository.CategoryRepository
+import com.litetask.app.util.SettingsBackupCodec
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -36,6 +41,21 @@ class SettingsViewModel @Inject constructor(
         object Testing : ConnectionState()
         object Success : ConnectionState()
         data class Error(val message: String) : ConnectionState()
+    }
+
+    private val _appLanguage = MutableStateFlow(preferenceManager.getAppLanguage())
+    val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
+
+    fun getAppLanguage(): String = preferenceManager.getAppLanguage()
+
+    fun setAppLanguage(mode: String, activity: android.app.Activity?) {
+        val normalized = AppLocaleManager.normalizePreference(mode)
+        preferenceManager.setAppLanguage(normalized)
+        _appLanguage.value = normalized
+        val needsRecreate = AppLocaleManager.applyAppLanguage(application, normalized)
+        if (needsRecreate && activity != null) {
+            activity.recreate()
+        }
     }
 
     // ========== AI 配置 ==========
@@ -101,7 +121,9 @@ class SettingsViewModel @Inject constructor(
         if (providerId == "custom_openai") {
             val baseUrl = customBaseUrl?.trim().orEmpty()
             if (baseUrl.isBlank()) {
-                _aiConnectionState.value = ConnectionState.Error("请先填写 Base URL")
+                _aiConnectionState.value = ConnectionState.Error(
+                    if (AppLocaleManager.isChinese()) "请先填写 Base URL" else "Please enter Base URL"
+                )
                 return
             }
             preferenceManager.saveCustomBaseUrl(baseUrl)
@@ -230,7 +252,9 @@ class SettingsViewModel @Inject constructor(
 
     fun testAMapConnection(key: String) {
         if (key.isBlank()) {
-            _amapConnectionState.value = ConnectionState.Error("请输入高德地图 Key")
+            _amapConnectionState.value = ConnectionState.Error(
+                if (AppLocaleManager.isChinese()) "请输入高德地图 Key" else "Please enter AMap Key"
+            )
             return
         }
 
@@ -254,14 +278,18 @@ class SettingsViewModel @Inject constructor(
                             _amapConnectionState.value = ConnectionState.Success
                         } else {
                             val info = json.optString("info")
-                            _amapConnectionState.value = ConnectionState.Error(info.ifBlank { "验证失败" })
+                            _amapConnectionState.value = ConnectionState.Error(
+                                info.ifBlank { if (AppLocaleManager.isChinese()) "验证失败" else "Verification failed" }
+                            )
                         }
                     } else {
                         _amapConnectionState.value = ConnectionState.Error("HTTP Error: ${connection.responseCode}")
                     }
                 }
             } catch (e: Exception) {
-                _amapConnectionState.value = ConnectionState.Error(e.message ?: "连接异常")
+                _amapConnectionState.value = ConnectionState.Error(
+                    e.message ?: if (AppLocaleManager.isChinese()) "连接异常" else "Connection error"
+                )
             }
         }
     }
@@ -380,5 +408,57 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             categoryRepository.deleteCategory(category)
         }
+    }
+
+    // ========== 配置与密钥快捷导出 / 导入恢复 ==========
+
+    private val _settingsReloadVersion = MutableStateFlow(0)
+    val settingsReloadVersion: StateFlow<Int> = _settingsReloadVersion.asStateFlow()
+
+    fun getCurrentSettingsSummary(): SettingsBackupSummary {
+        val snapshot = preferenceManager.exportSettingsSnapshot(
+            includeCredentials = true,
+            includePreferences = true
+        )
+        return SettingsBackupCodec.summarize(snapshot)
+    }
+
+    fun exportSettingsJson(
+        includeCredentials: Boolean,
+        includePreferences: Boolean,
+        passphrase: String?
+    ): String {
+        val snapshot = preferenceManager.exportSettingsSnapshot(
+            includeCredentials = includeCredentials,
+            includePreferences = includePreferences
+        )
+        return SettingsBackupCodec.encode(
+            payload = snapshot,
+            passphrase = passphrase,
+            prettyPrint = true
+        )
+    }
+
+    fun importSettingsPayload(
+        payload: SettingsBackupPayload,
+        restoreCredentials: Boolean,
+        restorePreferences: Boolean,
+        preserveExistingNonEmptyKeys: Boolean
+    ): SettingsImportStats {
+        val stats = preferenceManager.importSettingsSnapshot(
+            payload = payload,
+            restoreCredentials = restoreCredentials,
+            restorePreferences = restorePreferences,
+            preserveExistingNonEmptyKeys = preserveExistingNonEmptyKeys
+        )
+        val restoredLanguage = preferenceManager.getAppLanguage()
+        _appLanguage.value = restoredLanguage
+        AppLocaleManager.applyAppLanguage(application, restoredLanguage)
+        calendarSyncStore.refresh()
+        resetConnectionState()
+        resetSpeechConnectionState()
+        resetAMapConnectionState()
+        _settingsReloadVersion.value = _settingsReloadVersion.value + 1
+        return stats
     }
 }
