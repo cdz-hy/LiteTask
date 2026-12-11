@@ -1,6 +1,7 @@
 package com.litetask.app.data.ai
 
 import com.litetask.app.data.local.PreferenceManager
+import com.litetask.app.util.AppLocaleManager
 import java.net.URI
 import javax.inject.Inject
 
@@ -11,7 +12,8 @@ class OpenAICompatibleProvider @Inject constructor(
     private val preferenceManager: PreferenceManager
 ) : BaseOpenAICompatibleProvider() {
 
-    override val providerErrorLabel: String = "OpenAI 兼容接口"
+    override val providerErrorLabel: String
+        get() = if (AppLocaleManager.isChinese()) "OpenAI 兼容接口" else "OpenAI-Compatible"
     override val fallbackChatTestOnModelsUnsupported: Boolean = true
 
     override fun resolveChatCompletionsUrl(): String {
@@ -22,7 +24,8 @@ class OpenAICompatibleProvider @Inject constructor(
         return normalizeModelsUrl(preferenceManager.getCustomBaseUrl())
     }
 
-    override fun getProviderName(): String = "OpenAI 兼容接口"
+    override fun getProviderName(): String =
+        if (AppLocaleManager.isChinese()) "OpenAI 兼容接口" else "OpenAI-Compatible"
 
     companion object {
         private val CHAT_COMPLETIONS_SUFFIX = Regex("/chat/completions$", RegexOption.IGNORE_CASE)
@@ -46,7 +49,9 @@ class OpenAICompatibleProvider @Inject constructor(
         private fun normalizeBaseInput(rawBaseUrl: String): String {
             var url = rawBaseUrl.trim().trimEnd('/')
             if (url.isBlank()) {
-                throw IllegalArgumentException("请先填写 Base URL")
+                throw IllegalArgumentException(
+                    if (AppLocaleManager.isChinese()) "请先填写 Base URL" else "Please enter Base URL first"
+                )
             }
             if (!url.startsWith("http://", ignoreCase = true) &&
                 !url.startsWith("https://", ignoreCase = true)

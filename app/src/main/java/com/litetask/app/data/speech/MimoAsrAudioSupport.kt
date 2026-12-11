@@ -133,7 +133,7 @@ object MimoAsrAudioSupport {
      * 按当前语言环境选择 MiMo `asr_options.language` 参数。
      * 官方文档指出中文场景明确指定 `"zh"` 可支持中文、中英混合与多种方言，准确率优于 `"auto"`。
      */
-    fun resolveAsrLanguage(locale: Locale = Locale.getDefault()): String {
+    fun resolveAsrLanguage(locale: Locale = com.litetask.app.util.AppLocaleManager.displayLocale()): String {
         return when (locale.language.lowercase(Locale.ROOT)) {
             "zh" -> "zh"
             "en" -> "en"

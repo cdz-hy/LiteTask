@@ -33,10 +33,11 @@ class AIProviderFactory @Inject constructor(
      * 获取所有支持的提供商列表
      */
     fun getSupportedProviders(): List<Pair<String, String>> {
+        val isZh = com.litetask.app.util.AppLocaleManager.isChinese()
         return listOf(
             "deepseek" to "DeepSeek",
-            "xiaomi" to "小米 MIMO",
-            "custom_openai" to "OpenAI 兼容接口"
+            "xiaomi" to if (isZh) "小米 MIMO" else "Xiaomi MiMo",
+            "custom_openai" to if (isZh) "OpenAI 兼容接口" else "OpenAI-Compatible"
         )
     }
 
@@ -65,7 +66,8 @@ class AIProviderFactory @Inject constructor(
         // 追加自定义模型（如果存在）
         val customModel = preferenceManager.getCustomModel(providerId)
         if (!customModel.isNullOrBlank() && result.none { it.first == customModel }) {
-            result.add(customModel to "$customModel (自定义)")
+            val suffix = if (com.litetask.app.util.AppLocaleManager.isChinese()) "自定义" else "Custom"
+            result.add(customModel to "$customModel ($suffix)")
         }
         
         return result

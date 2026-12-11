@@ -7,6 +7,7 @@ import com.litetask.app.data.model.DailyScheduleAdviceEntity
 import com.litetask.app.data.model.FocusSessionEntity
 import com.litetask.app.data.model.TaskDetailComposite
 import com.litetask.app.data.repository.AMapWeatherReport
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.ExternalCalendarEvent
 import java.time.Instant
 import java.time.LocalDate
@@ -32,8 +33,8 @@ internal object ScheduleContextBuilder {
     private const val MIN_FREE_SLOT_MS = 30L * 60_000L
     private const val DUPLICATE_MIRROR_TOLERANCE_MS = 120_000L
 
-    private val TIME_ONLY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
-    private val MONTH_DAY_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA)
+    private val TIME_ONLY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+    private val MONTH_DAY_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
 
     data class TimeSlotBlock(
         val start: Long,
@@ -92,30 +93,49 @@ internal object ScheduleContextBuilder {
         }
 
         fun toPromptSummary(zoneId: ZoneId = ZoneId.systemDefault()): String {
+            val isZh = AppLocaleManager.isChinese()
             val todaySlots = if (freeSlotsToday.isNotEmpty()) {
-                freeSlotsToday.joinToString("、") { "${formatTimeOnly(it.start, zoneId)}-${formatTimeOnly(it.end, zoneId)}(${it.durationMinutes}分)" }
+                val unit = if (isZh) "分" else "m"
+                val sep = if (isZh) "、" else ", "
+                freeSlotsToday.joinToString(sep) {
+                    "${formatTimeOnly(it.start, zoneId)}-${formatTimeOnly(it.end, zoneId)}(${it.durationMinutes}$unit)"
+                }
             } else {
-                "今日白天已无 >=30分钟 连续空闲"
+                if (isZh) "今日白天已无 >=30分钟 连续空闲" else "No free blocks >=30 min remaining today"
             }
             val tomorrowSlots = if (freeSlotsTomorrow.isNotEmpty()) {
-                tomorrowSummary(freeSlotsTomorrow, zoneId)
+                tomorrowSummary(freeSlotsTomorrow, zoneId, isZh)
             } else {
-                "明日白天已满"
+                if (isZh) "明日白天已满" else "No free blocks >=30 min tomorrow"
             }
             val conflictPart = if (conflicts.isNotEmpty()) {
-                val cText = conflicts.take(3).joinToString("；") {
-                    "「${it.firstTitle}」与「${it.secondTitle}」在 ${formatMonthDayTime(it.overlapStart, zoneId)} 重叠${it.overlapMinutes}分钟"
+                val cText = conflicts.take(3).joinToString(if (isZh) "；" else "; ") {
+                    if (isZh) {
+                        "「${it.firstTitle}」与「${it.secondTitle}」在 ${formatMonthDayTime(it.overlapStart, zoneId)} 重叠${it.overlapMinutes}分钟"
+                    } else {
+                        "'${it.firstTitle}' & '${it.secondTitle}' overlap ${it.overlapMinutes}m at ${formatMonthDayTime(it.overlapStart, zoneId)}"
+                    }
                 }
-                "\n日程时间冲突预警: $cText"
+                if (isZh) "\n日程时间冲突预警: $cText" else "\nSchedule conflicts: $cText"
             } else ""
             val flexPart = if (longWindowTaskCount > 0) {
-                "\n备注: 另有${longWindowTaskCount}项长跨度(>8小时)截止窗口任务不占用固定时间块，可穿插安排进空闲段。"
+                if (isZh) "\n备注: 另有${longWindowTaskCount}项长跨度(>8小时)截止窗口任务不占用固定时间块，可穿插安排进空闲段。"
+                else "\nNote: $longWindowTaskCount long-span (>8h) deadline tasks have flexible windows that can fit into free slots."
             } else ""
-            return "今日剩余可用时段(08:00-22:30): $todaySlots\n明日可用时段: $tomorrowSlots$conflictPart$flexPart"
+            return if (isZh) {
+                "今日剩余可用时段(08:00-22:30): $todaySlots\n明日可用时段: $tomorrowSlots$conflictPart$flexPart"
+            } else {
+                "Today's remaining free slots (08:00-22:30): $todaySlots\nTomorrow's free slots: $tomorrowSlots$conflictPart$flexPart"
+            }
         }
 
-        private fun tomorrowSummary(slots: List<TimeSlotRange>, zoneId: ZoneId): String =
-            slots.joinToString("、") { "${formatTimeOnly(it.start, zoneId)}-${formatTimeOnly(it.end, zoneId)}(${it.durationMinutes}分)" }
+        private fun tomorrowSummary(slots: List<TimeSlotRange>, zoneId: ZoneId, isZh: Boolean): String {
+            val unit = if (isZh) "分" else "m"
+            val sep = if (isZh) "、" else ", "
+            return slots.joinToString(sep) {
+                "${formatTimeOnly(it.start, zoneId)}-${formatTimeOnly(it.end, zoneId)}(${it.durationMinutes}$unit)"
+            }
+        }
 
         private fun List<TimeSlotRange>.toJsonArray(zoneId: ZoneId): JsonArray {
             val array = JsonArray()
@@ -167,15 +187,28 @@ internal object ScheduleContextBuilder {
         }
 
         fun toPromptSummary(): String {
+            val isZh = AppLocaleManager.isChinese()
             if (goldenWindowLabel == null) {
-                return "近30天暂无足够的专注与按时段完成样本，可按通用高难任务放上午的原则试排。"
+                return if (isZh) {
+                    "近30天暂无足够的专注与按时段完成样本，可按通用高难任务放上午的原则试排。"
+                } else {
+                    "Not enough 30-day focus or completion-hour samples yet; default to scheduling deep work in morning hours."
+                }
             }
             val detail = buckets.filter { it.score > 0L }
-                .joinToString("，") { "${it.label}(专注${it.focusMinutes}分/完成${it.completedTaskCount}件)" }
+                .joinToString(if (isZh) "，" else ", ") {
+                    if (isZh) "${it.label}(专注${it.focusMinutes}分/完成${it.completedTaskCount}件)"
+                    else "${it.label} (${it.focusMinutes}m focus / ${it.completedTaskCount} done)"
+                }
             val avgPart = if (totalSessions > 0) {
-                "单次专注均值${String.format(Locale.US, "%.1f", avgSessionMinutes)}分钟；"
+                val avgStr = String.format(Locale.US, "%.1f", avgSessionMinutes)
+                if (isZh) "单次专注均值${avgStr}分钟；" else "avg session ${avgStr}m; "
             } else ""
-            return "黄金高效时段: $goldenWindowLabel（${avgPart}时段分布: $detail）。"
+            return if (isZh) {
+                "黄金高效时段: $goldenWindowLabel（${avgPart}时段分布: $detail）。"
+            } else {
+                "Peak focus window: $goldenWindowLabel (${avgPart}breakdown: $detail)."
+            }
         }
     }
 
@@ -226,11 +259,12 @@ internal object ScheduleContextBuilder {
         val horizonEnd = tomorrow.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         val busyBlocks = mutableListOf<TimeSlotBlock>()
+        val defaultCalTitle = if (AppLocaleManager.isChinese()) "系统日历日程" else "System Calendar Event"
         filterBusyCalendarEvents(externalEvents, horizonStart, horizonEnd).forEach { ev ->
             busyBlocks += TimeSlotBlock(
                 start = ev.startTime,
                 end = ev.deadline,
-                title = ev.title.ifBlank { "系统日历日程" },
+                title = ev.title.ifBlank { defaultCalTitle },
                 source = "CALENDAR"
             )
         }
@@ -344,12 +378,22 @@ internal object ScheduleContextBuilder {
         completedTasks: List<TaskDetailComposite>,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): FocusEnergyAnalysis {
-        val bucketDefs = listOf(
-            "MORNING" to "上午 06:00-12:00",
-            "AFTERNOON" to "下午 12:00-18:00",
-            "EVENING" to "晚间 18:00-23:00",
-            "LATE_NIGHT" to "深夜 23:00-06:00"
-        )
+        val isZh = AppLocaleManager.isChinese()
+        val bucketDefs = if (isZh) {
+            listOf(
+                "MORNING" to "上午 06:00-12:00",
+                "AFTERNOON" to "下午 12:00-18:00",
+                "EVENING" to "晚间 18:00-23:00",
+                "LATE_NIGHT" to "深夜 23:00-06:00"
+            )
+        } else {
+            listOf(
+                "MORNING" to "Morning 06:00-12:00",
+                "AFTERNOON" to "Afternoon 12:00-18:00",
+                "EVENING" to "Evening 18:00-23:00",
+                "LATE_NIGHT" to "Late Night 23:00-06:00"
+            )
+        }
         val counts = mutableMapOf<String, Int>()
         val focusSec = mutableMapOf<String, Long>()
         val doneCounts = mutableMapOf<String, Int>()
@@ -406,18 +450,22 @@ internal object ScheduleContextBuilder {
     }
 
     fun formatWeatherForecastText(report: AMapWeatherReport): String {
+        val isZh = AppLocaleManager.isChinese()
         val header = listOfNotNull(
             report.city.takeIf { it.isNotBlank() },
-            report.reportTime.takeIf { it.isNotBlank() }?.let { "发布:$it" }
-        ).joinToString(" ").ifBlank { "天气预报" }
+            report.reportTime.takeIf { it.isNotBlank() }?.let {
+                if (isZh) "发布:$it" else "Updated:$it"
+            }
+        ).joinToString(" ").ifBlank { if (isZh) "天气预报" else "Weather Forecast" }
 
-        val days = report.forecasts.take(3).joinToString("；") { day ->
+        val days = report.forecasts.take(3).joinToString(if (isZh) "；" else "; ") { day ->
             val weatherDesc = if (day.dayWeather == day.nightWeather || day.nightWeather.isBlank()) {
                 day.dayWeather
             } else {
-                "${day.dayWeather}转${day.nightWeather}"
+                if (isZh) "${day.dayWeather}转${day.nightWeather}" else "${day.dayWeather} to ${day.nightWeather}"
             }
-            "${day.date}: $weatherDesc ${day.nightTemp}~${day.dayTemp}°C(${day.dayWind}风)"
+            val windUnit = if (isZh) "风" else " wind"
+            "${day.date}: $weatherDesc ${day.nightTemp}~${day.dayTemp}°C(${day.dayWind}$windUnit)"
         }
         return "$header -> $days"
     }
@@ -426,7 +474,9 @@ internal object ScheduleContextBuilder {
         advices: List<DailyScheduleAdviceEntity>,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String {
-        if (advices.isEmpty()) return "暂无历史日程建议记录。"
+        if (advices.isEmpty()) {
+            return if (AppLocaleManager.isChinese()) "暂无历史日程建议记录。" else "No previous schedule advice available."
+        }
         val arr = JsonArray()
         advices.take(2).forEach { entity ->
             arr.add(JsonObject().apply {

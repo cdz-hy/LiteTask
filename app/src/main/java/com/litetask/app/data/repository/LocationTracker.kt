@@ -77,11 +77,12 @@ class LocationTracker @Inject constructor(
      * 逆地理编码：将经纬度转换为脱敏后的本地代表性地名与完整地址（不额外消耗大模型 Token）。
      */
     suspend fun reverseGeocodeDetailed(lng: Double, lat: Double): ReverseGeoResult = withContext(Dispatchers.IO) {
+        val currentLabel = defaultCurrentLocationLabel()
         val response = try {
             aMapRepository.reverseGeocodeFull(lng, lat)
         } catch (_: Exception) {
             null
-        } ?: return@withContext ReverseGeoResult("当前位置", "")
+        } ?: return@withContext ReverseGeoResult(currentLabel, "")
 
         return@withContext extractBestResultFromRegeoJson(response)
     }
@@ -232,10 +233,16 @@ class LocationTracker @Inject constructor(
         const val CLUSTER_RADIUS_METERS = 300.0
         const val CROSS_CITY_GUARD_METERS = 5_000.0
 
+        fun defaultCurrentLocationLabel(): String =
+            if (com.litetask.app.util.AppLocaleManager.isChinese()) "当前位置" else "Current Location"
+
         fun isGenericLocationName(name: String?): Boolean {
             if (name.isNullOrBlank()) return true
             val trimmed = name.trim()
-            return trimmed == "我的位置" || trimmed == "当前位置"
+            return trimmed == "我的位置" ||
+                trimmed == "当前位置" ||
+                trimmed.equals("My Location", ignoreCase = true) ||
+                trimmed.equals("Current Location", ignoreCase = true)
         }
 
         /**
@@ -291,18 +298,19 @@ class LocationTracker @Inject constructor(
         }
 
         internal fun extractBestResultFromRegeoJson(responseJson: String): ReverseGeoResult {
+            val fallback = defaultCurrentLocationLabel()
             return try {
                 val root = JsonParser.parseString(responseJson)
-                if (!root.isJsonObject) return ReverseGeoResult("当前位置", "")
+                if (!root.isJsonObject) return ReverseGeoResult(fallback, "")
                 val json = root.asJsonObject
-                if (json.optStr("status") != "1") return ReverseGeoResult("当前位置", "")
-                val regeocode = json.optObj("regeocode") ?: return ReverseGeoResult("当前位置", "")
+                if (json.optStr("status") != "1") return ReverseGeoResult(fallback, "")
+                val regeocode = json.optObj("regeocode") ?: return ReverseGeoResult(fallback, "")
                 ReverseGeoResult(
                     name = extractBestNameFromRegeoObject(regeocode),
                     address = regeocode.optStr("formatted_address")
                 )
             } catch (_: Exception) {
-                ReverseGeoResult("当前位置", "")
+                ReverseGeoResult(fallback, "")
             }
         }
 
@@ -361,16 +369,17 @@ class LocationTracker @Inject constructor(
 
                 pickBestLocationName(candidates)
             } catch (_: Exception) {
-                "当前位置"
+                defaultCurrentLocationLabel()
             }
         }
 
         internal fun pickBestLocationName(candidates: List<LocationCandidate>): String {
-            if (candidates.isEmpty()) return "当前位置"
+            val fallback = defaultCurrentLocationLabel()
+            if (candidates.isEmpty()) return fallback
             val scored = candidates
                 .filter { !isGenericLocationName(it.name) }
                 .maxByOrNull { scoreCandidate(it) }
-                ?: return "当前位置"
+                ?: return fallback
             return normalizeCandidateName(scored.name)
         }
 
@@ -410,7 +419,7 @@ class LocationTracker @Inject constructor(
         private fun normalizeCandidateName(raw: String): String {
             return raw.replace(Regex("\\s*\\(.*?\\)"), "")
                 .trim()
-                .ifBlank { "当前位置" }
+                .ifBlank { defaultCurrentLocationLabel() }
         }
     }
 }

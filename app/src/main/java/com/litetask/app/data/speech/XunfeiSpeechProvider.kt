@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
+import com.litetask.app.util.AppLocaleManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -77,10 +78,18 @@ class XunfeiSpeechProvider @Inject constructor(
     )
 
     override fun getProviderId() = PROVIDER_ID
-    override fun getProviderName() = "讯飞语音转写"
-    override fun getDescription() = "支持中文长语音流式识别"
+    override fun getProviderName() =
+        if (AppLocaleManager.isChinese()) "讯飞语音转写" else "iFlytek ASR"
+    override fun getDescription() =
+        if (AppLocaleManager.isChinese()) "支持中文长语音流式识别" else "Streaming long-form speech recognition"
     override fun getRequiredCredentials() = listOf(
-        CredentialField(FIELD_APP_ID, "App ID", true, false, "讯飞应用ID"),
+        CredentialField(
+            FIELD_APP_ID,
+            "App ID",
+            true,
+            false,
+            if (AppLocaleManager.isChinese()) "讯飞应用ID" else "iFlytek App ID"
+        ),
         CredentialField(FIELD_API_KEY, "API Key", true, true, "RT-ASR API Key")
     )
 
@@ -92,7 +101,8 @@ class XunfeiSpeechProvider @Inject constructor(
         val apiKey = credentials[FIELD_API_KEY] ?: ""
 
         if (appId.isBlank() || apiKey.isBlank()) {
-            trySend(SpeechRecognitionResult.Error("CONFIG", "请配置 AppID 和 API Key"))
+            val msg = if (AppLocaleManager.isChinese()) "请配置 AppID 和 API Key" else "Please configure App ID and API Key"
+            trySend(SpeechRecognitionResult.Error("CONFIG", msg))
             close()
             return@callbackFlow
         }
@@ -156,7 +166,8 @@ class XunfeiSpeechProvider @Inject constructor(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e(TAG, "WebSocket failed", t)
-                safeSend(SpeechRecognitionResult.Error("NET_FAIL", t.message ?: "连接断开"))
+                val fallback = if (AppLocaleManager.isChinese()) "连接断开" else "Connection closed"
+                safeSend(SpeechRecognitionResult.Error("NET_FAIL", t.message ?: fallback))
             }
 
             fun safeSend(res: SpeechRecognitionResult) {
@@ -183,11 +194,16 @@ class XunfeiSpeechProvider @Inject constructor(
         withContext(Dispatchers.IO) {
             val appId = credentials[FIELD_APP_ID] ?: ""
             val apiKey = credentials[FIELD_API_KEY] ?: ""
+            val isZh = AppLocaleManager.isChinese()
             if (appId.isBlank() || apiKey.isBlank()) {
-                return@withContext Result.failure(Exception("请配置讯飞 AppID 和 API Key"))
+                return@withContext Result.failure(
+                    Exception(if (isZh) "请配置讯飞 AppID 和 API Key" else "Please configure iFlytek App ID and API Key")
+                )
             }
             if (pcmData.isEmpty()) {
-                return@withContext Result.failure(Exception("音频内容为空"))
+                return@withContext Result.failure(
+                    Exception(if (isZh) "音频内容为空" else "Audio content is empty")
+                )
             }
 
             val deferred = kotlinx.coroutines.CompletableDeferred<Result<String>>()
@@ -223,7 +239,8 @@ class XunfeiSpeechProvider @Inject constructor(
                         val action = json.optString("action")
                         if (action == "error") {
                             if (!deferred.isCompleted) {
-                                deferred.complete(Result.failure(Exception(json.optString("desc", "讯飞识别错误"))))
+                                val fallback = if (isZh) "讯飞识别错误" else "iFlytek recognition error"
+                                deferred.complete(Result.failure(Exception(json.optString("desc", fallback))))
                             }
                             webSocket.close(1000, "Error")
                             return
@@ -261,8 +278,11 @@ class XunfeiSpeechProvider @Inject constructor(
                     if (deferred.isCompleted) return
                     val fullText = synchronized(committed) { (committed.toString() + draft).trim() }
                     deferred.complete(
-                        if (fullText.isBlank()) Result.failure(Exception("未识别出有效语音内容"))
-                        else Result.success(fullText)
+                        if (fullText.isBlank()) {
+                            Result.failure(Exception(if (isZh) "未识别出有效语音内容" else "No valid speech detected"))
+                        } else {
+                            Result.success(fullText)
+                        }
                     )
                 }
             })
@@ -274,7 +294,7 @@ class XunfeiSpeechProvider @Inject constructor(
                 runCatching { ws.cancel() }
                 val partial = synchronized(committed) { (committed.toString() + draft).trim() }
                 if (partial.isNotBlank()) Result.success(partial)
-                else Result.failure(Exception("讯飞转写超时"))
+                else Result.failure(Exception(if (isZh) "讯飞转写超时" else "iFlytek transcription timed out"))
             } else {
                 timed
             }
@@ -402,8 +422,11 @@ class XunfeiSpeechProvider @Inject constructor(
                 val appId = credentials[FIELD_APP_ID] ?: ""
                 val apiKey = credentials[FIELD_API_KEY] ?: ""
 
+                val isZh = AppLocaleManager.isChinese()
                 if (appId.isBlank() || apiKey.isBlank()) {
-                    return@withContext Result.failure(Exception("请填写 App ID 和 API Key"))
+                    return@withContext Result.failure(
+                        Exception(if (isZh) "请填写 App ID 和 API Key" else "Please enter App ID and API Key")
+                    )
                 }
 
                 // 生成鉴权 URL
@@ -423,9 +446,12 @@ class XunfeiSpeechProvider @Inject constructor(
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                         val errorMsg = when {
-                            t.message?.contains("401") == true -> "鉴权失败，请检查 App ID 和 API Key"
-                            t.message?.contains("403") == true -> "权限不足，请检查 API Key 权限"
-                            else -> "连接失败: ${t.message}"
+                            t.message?.contains("401") == true ->
+                                if (isZh) "鉴权失败，请检查 App ID 和 API Key" else "Authentication failed. Please check App ID and API Key"
+                            t.message?.contains("403") == true ->
+                                if (isZh) "权限不足，请检查 API Key 权限" else "Insufficient permissions. Please check your API Key"
+                            else ->
+                                if (isZh) "连接失败: ${t.message}" else "Connection failed: ${t.message}"
                         }
                         testResult = Result.failure(Exception(errorMsg))
                         latch.countDown()
@@ -442,7 +468,8 @@ class XunfeiSpeechProvider @Inject constructor(
                 latch.await(10, TimeUnit.SECONDS)
                 testResult
             } catch (e: Exception) {
-                Result.failure(Exception("测试异常: ${e.message}"))
+                val prefix = if (AppLocaleManager.isChinese()) "测试异常: " else "Test error: "
+                Result.failure(Exception("$prefix${e.message}"))
             }
         }
 }

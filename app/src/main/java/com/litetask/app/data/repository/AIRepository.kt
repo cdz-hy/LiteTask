@@ -9,7 +9,9 @@ import com.litetask.app.data.local.UserProfileDao
 import com.litetask.app.data.model.Category
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskComponent
+import com.litetask.app.data.model.displayName
 import com.litetask.app.data.model.sortedByOrder
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.AttachmentContentReader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -96,8 +98,9 @@ class AIRepositoryImpl @Inject constructor(
                     hasTravelTools = isAgentEnabled && hasAMapKey
                 )
 
+                val isZh = AppLocaleManager.isChinese(context)
                 if (isAgentEnabled) {
-                    onProgress("准备启动智能助手深度模式...")
+                    onProgress(if (isZh) "准备启动智能助手深度模式..." else "Starting smart Agent analysis...")
                     runAgentProcess(
                         provider = provider,
                         apiKey = finalKey,
@@ -109,13 +112,14 @@ class AIRepositoryImpl @Inject constructor(
                         onProgress = onProgress
                     )
                 } else {
-                    onProgress("AI 正在分析任务内容...")
+                    onProgress(if (isZh) "AI 正在分析任务内容..." else "AI is analyzing tasks...")
                     provider.parseTasksFromText(finalKey, modelId, text, categories, imageBases64, parseOptions)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(Exception("AI 解析失败: ${e.message}", e))
+                val prefix = if (AppLocaleManager.isChinese(context)) "AI 解析失败" else "AI parse failed"
+                Result.failure(Exception("$prefix: ${e.message}", e))
             }
         }
     }
@@ -130,12 +134,15 @@ class AIRepositoryImpl @Inject constructor(
         options: com.litetask.app.data.ai.AiTaskParseOptions,
         onProgress: (String) -> Unit
     ): Result<List<Task>> {
-        val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+        val isZh = AppLocaleManager.isChinese(context)
+        val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date())
         // 提取分类列表和默认分类名
-        val categoryPrompt = categories.joinToString(" | ") { it.name }
-        val defaultCategory = categories.firstOrNull { it.isDefault }?.name ?: "工作"
+        val categoryPrompt = categories.joinToString(" | ") { it.displayName(isZh) }
+        val defaultCategory = categories.firstOrNull { it.isDefault }?.displayName(isZh)
+            ?: if (isZh) "工作" else "Work"
 
-        val systemPrompt = """
+        val systemPrompt = if (isZh) {
+            """
             # Role: LiteTask 核心 Agent (Now: ${currentDate})
             
             # Logic & Rules:
@@ -156,7 +163,31 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
             # JSON Schema:
             概述行动...
             [{"id": 0, "title": "...", "startTime": "yyyy-MM-dd HH:mm", "endTime": "yyyy-MM-dd HH:mm", "type": "分类名", "description": "...", "destination": "...", ${com.litetask.app.data.ai.AiTaskComponentParser.buildJsonFieldsExample(options)}}]
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+            # Role: LiteTask Core Agent (Now: ${currentDate})
+            
+            # Logic & Rules:
+            1. **Category**: Pick strictly from [$categoryPrompt] (default: $defaultCategory). Never invent new categories.
+            2. **Time**: Resolve relative dates/times to yyyy-MM-dd HH:mm. Never echo raw phrases.
+            3. **Lookup & Edit**:
+               - When modifying or postponing existing tasks, look up their IDs via `search_tasks` or `get_recent_tasks` first.
+               - Call `get_task_details` only if full descriptions are needed. Preserve unchanged fields when editing.
+            4. **Location & Routing**:
+               - Only when a task explicitly requires traveling to a physical venue/store/station, call `search_nearby_location` or `geocode_location`, then optionally `calculate_route` for travel duration.
+               - Do not call location tools for static/desk tasks.
+               - Copy verified coordinates and `adcode` into the `destination` object when resolved.
+            5. **Extended Properties & Components**:
+${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(options)}
+            6. **Minimal Calls**: Avoid redundant tool calls and return results once enough information is gathered.
+            7. **New Tasks**: Set ID=0. Reply with a brief one-line summary followed by a pure JSON array.
+            
+            # JSON Schema:
+            Brief summary...
+            [{"id": 0, "title": "...", "startTime": "yyyy-MM-dd HH:mm", "endTime": "yyyy-MM-dd HH:mm", "type": "Category name", "description": "...", "destination": "...", ${com.litetask.app.data.ai.AiTaskComponentParser.buildJsonFieldsExample(options)}}]
+            """.trimIndent()
+        }
 
         val messages = JSONArray().apply {
             put(JSONObject().apply { put("role", "system"); put("content", systemPrompt) })
@@ -193,15 +224,19 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
         var currentOriginName: String? = null
         var currentOriginAddress = ""
         
-        onProgress("Agent 正在深度思考中...")
+        onProgress(if (isZh) "Agent 正在深度思考中..." else "Agent is analyzing...")
 
         while (retryCount < maxRetries) {
             val isForcedFinalRound = (retryCount == maxRetries - 1)
             if (isForcedFinalRound) {
-                onProgress("正在收敛分析并生成最终任务结果...")
+                onProgress(if (isZh) "正在收敛分析并生成最终任务结果..." else "Finalizing task output...")
                 messages.put(JSONObject().apply {
                     put("role", "user")
-                    put("content", "请停止调用工具，直接基于目前掌握的信息输出最终 JSON 数组。")
+                    put(
+                        "content",
+                        if (isZh) "请停止调用工具，直接基于目前掌握的信息输出最终 JSON 数组。"
+                        else "Stop calling tools and immediately output the final JSON array based on gathered facts."
+                    )
                 })
             }
 
@@ -249,15 +284,23 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
                         val addressHint = parsedArgsResult.getOrNull()?.optString("address")?.takeIf { it.isNotBlank() }
 
                         val progressMsg = when (name) {
-                            "get_recent_tasks" -> "正在查阅您的最近任务列表..."
-                            "search_tasks" -> "正在检索相关任务简报..."
-                            "get_task_details" -> "正在获取任务的具体详情..."
-                            "get_categories" -> "正在同步任务分类配置..."
-                            "get_user_location" -> "正在获取您的当前位置与常用锚点..."
-                            "search_nearby_location" -> "正在搜索${keywordHint?.let { "附近的 $it" } ?: "周边地点"}..."
-                            "geocode_location" -> "正在解析${addressHint?.let { "“$it”的" } ?: "地点"}精确坐标..."
-                            "calculate_route" -> "正在测算行程路线预计耗时..."
-                            else -> "正在调用工具: $name..."
+                            "get_recent_tasks" -> if (isZh) "正在查阅您的最近任务列表..." else "Checking recent tasks..."
+                            "search_tasks" -> if (isZh) "正在检索相关任务简报..." else "Searching task summaries..."
+                            "get_task_details" -> if (isZh) "正在获取任务的具体详情..." else "Loading task details..."
+                            "get_categories" -> if (isZh) "正在同步任务分类配置..." else "Syncing task categories..."
+                            "get_user_location" -> if (isZh) "正在获取您的当前位置与常用锚点..." else "Fetching current location and saved anchors..."
+                            "search_nearby_location" -> if (isZh) {
+                                "正在搜索${keywordHint?.let { "附近的 $it" } ?: "周边地点"}..."
+                            } else {
+                                "Searching nearby${keywordHint?.let { " for $it" } ?: ""}..."
+                            }
+                            "geocode_location" -> if (isZh) {
+                                "正在解析${addressHint?.let { "“$it”的" } ?: "地点"}精确坐标..."
+                            } else {
+                                "Geocoding ${addressHint ?: "location"}..."
+                            }
+                            "calculate_route" -> if (isZh) "正在测算行程路线预计耗时..." else "Calculating estimated travel route..."
+                            else -> if (isZh) "正在调用工具: $name..." else "Calling tool: $name..."
                         }
                         onProgress(progressMsg)
 
@@ -267,11 +310,12 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
                                     runCatching { agentAssistant.handleToolCall(name, args) }
                                         .getOrElse { err ->
                                             if (err is kotlinx.coroutines.CancellationException) throw err
-                                            "工具执行异常: ${err.message}"
+                                            if (isZh) "工具执行异常: ${err.message}" else "Tool execution error: ${err.message}"
                                         }
                                 },
                                 onFailure = { err ->
-                                    "工具参数 JSON 格式无效(${err.message})，请修正参数后重试。"
+                                    if (isZh) "工具参数 JSON 格式无效(${err.message})，请修正参数后重试。"
+                                    else "Invalid tool arguments JSON (${err.message}). Fix and retry."
                                 }
                             )
 
@@ -315,7 +359,13 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
                 val parsedResult = agentAssistant.parseAgentOutputResult(finalContent, text, categories, options)
                 val tasks = parsedResult.getOrElse { err ->
                     return if (isTruncated) {
-                        Result.failure(Exception("AI 任务解析输出达到最大长度限制被截断，请精简输入或稍后重试", err))
+                        Result.failure(
+                            Exception(
+                                if (isZh) "AI 任务解析输出达到最大长度限制被截断，请精简输入或稍后重试"
+                                else "AI output was truncated at the max token limit. Please shorten input and retry.",
+                                err
+                            )
+                        )
                     } else {
                         Result.failure(err)
                     }
@@ -333,7 +383,12 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
             }
         }
         
-        return Result.failure(Exception("Agent 思考次数过多或未能在限定轮次内输出有效结果"))
+        return Result.failure(
+            Exception(
+                if (isZh) "Agent 思考次数过多或未能在限定轮次内输出有效结果"
+                else "Agent exceeded max thinking steps without returning valid tasks."
+            )
+        )
     }
 
     override suspend fun generateSubTasks(
@@ -355,12 +410,13 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
         val provider = aiProviderFactory.getProvider(providerId)
 
         return withContext(Dispatchers.IO) {
+            val isZh = AppLocaleManager.isChinese(context)
             try {
-                onProgress("正在读取任务详情、已有步骤与关联信息...")
+                onProgress(if (isZh) "正在读取任务详情、已有步骤与关联信息..." else "Reading task details, existing steps, and context...")
                 val detail = taskRepository.getTaskByIdSync(task.id)
                 val latestTask = detail?.task ?: task
-                val categoryName = detail?.category?.name
-                    ?: categoryRepository.getAllCategoriesSync().firstOrNull { it.id == latestTask.categoryId }?.name
+                val categoryName = detail?.category?.displayName(isZh)
+                    ?: categoryRepository.getAllCategoriesSync().firstOrNull { it.id == latestTask.categoryId }?.displayName(isZh)
                 val existingSubTasks = detail?.subTasks?.sortedByOrder().orEmpty()
                 val components = detail?.components?.mapNotNull { runCatching { it.toTaskComponent() }.getOrNull() }.orEmpty()
 
@@ -404,20 +460,23 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
 
                 val contextSummaryParts = buildList {
                     if (existingSubTasks.isNotEmpty()) {
-                        add("${existingSubTasks.size}条已有步骤")
+                        add(if (isZh) "${existingSubTasks.size}条已有步骤" else "${existingSubTasks.size} existing steps")
                     }
                     if (!routeDestination.isNullOrBlank()) {
-                        add("目的地「$routeDestination」")
+                        add(if (isZh) "目的地「$routeDestination」" else "destination '$routeDestination'")
                     }
                     if (attachmentTextExcerpts.isNotEmpty()) {
-                        add("${attachmentTextExcerpts.size}份附件文档")
+                        add(if (isZh) "${attachmentTextExcerpts.size}份附件文档" else "${attachmentTextExcerpts.size} document excerpts")
                     }
                     if (!combinedImages.isNullOrEmpty()) {
-                        add("${combinedImages.size}张参考图/PDF页")
+                        add(if (isZh) "${combinedImages.size}张参考图/PDF页" else "${combinedImages.size} reference images/PDF pages")
                     }
                 }
                 if (contextSummaryParts.isNotEmpty()) {
-                    onProgress("已整理上下文（${contextSummaryParts.joinToString("、")}）")
+                    onProgress(
+                        if (isZh) "已整理上下文（${contextSummaryParts.joinToString("、")}）"
+                        else "Prepared context (${contextSummaryParts.joinToString(", ")})"
+                    )
                 }
 
                 val generationContext = SubTaskGenerationContext(
@@ -437,26 +496,32 @@ ${com.litetask.app.data.ai.AiTaskComponentParser.buildComponentRulesPrompt(optio
 
                 onProgress(
                     if (refinementFeedback.isNotBlank()) {
-                        "正在由 ${provider.getProviderName()} 按微调意见优化步骤..."
+                        if (isZh) "正在由 ${provider.getProviderName()} 按微调意见优化步骤..."
+                        else "${provider.getProviderName()} is refining subtasks..."
                     } else {
-                        "正在由 ${provider.getProviderName()} 拆解可落地的子任务..."
+                        if (isZh) "正在由 ${provider.getProviderName()} 拆解可落地的子任务..."
+                        else "${provider.getProviderName()} is breaking down subtasks..."
                     }
                 )
 
                 val result = provider.generateSubTasks(apiKey, modelId, generationContext, combinedImages)
                 result.onSuccess { steps ->
-                    onProgress("拆解与去重校验完成（共 ${steps.size} 个步骤）")
+                    onProgress(
+                        if (isZh) "拆解与去重校验完成（共 ${steps.size} 个步骤）"
+                        else "Breakdown & deduplication done (${steps.size} steps)"
+                    )
                 }
                 result
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(Exception("子任务生成失败: ${e.message}", e))
+                val prefix = if (isZh) "子任务生成失败" else "Subtask generation failed"
+                Result.failure(Exception("$prefix: ${e.message}", e))
             }
         }
     }
 
     companion object {
-        private val LIVE_COORD_REGEX = Regex("实时定位:\\s*(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)")
+        private val LIVE_COORD_REGEX = Regex("(?:实时定位|Live GPS):\\s*(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)")
     }
 }
