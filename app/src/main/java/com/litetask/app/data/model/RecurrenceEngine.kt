@@ -1,5 +1,6 @@
 package com.litetask.app.data.model
 
+import com.litetask.app.util.AppLocaleManager
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -11,12 +12,18 @@ import java.util.Locale
  */
 object RecurrenceEngine {
 
-    enum class RecurrenceFreq(val code: String, val label: String) {
-        DAILY("DAILY", "每天"),
-        WEEKLY("WEEKLY", "每周"),
-        MONTHLY("MONTHLY", "每月"),
-        YEARLY("YEARLY", "每年"),
-        INTERVAL_DAYS("INTERVAL_DAYS", "每 N 天");
+    enum class RecurrenceFreq(val code: String, val labelZh: String, val labelEn: String) {
+        DAILY("DAILY", "每天", "Daily"),
+        WEEKLY("WEEKLY", "每周", "Weekly"),
+        MONTHLY("MONTHLY", "每月", "Monthly"),
+        YEARLY("YEARLY", "每年", "Yearly"),
+        INTERVAL_DAYS("INTERVAL_DAYS", "每 N 天", "Every N days");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(raw: String?): RecurrenceFreq =
@@ -24,10 +31,16 @@ object RecurrenceEngine {
         }
     }
 
-    enum class RecurrenceEndType(val code: String, val label: String) {
-        NEVER("NEVER", "永不结束"),
-        AFTER_COUNT("AFTER_COUNT", "限定次数"),
-        UNTIL_DATE("UNTIL_DATE", "截至日期");
+    enum class RecurrenceEndType(val code: String, val labelZh: String, val labelEn: String) {
+        NEVER("NEVER", "永不结束", "Never"),
+        AFTER_COUNT("AFTER_COUNT", "限定次数", "After N times"),
+        UNTIL_DATE("UNTIL_DATE", "截至日期", "Until date");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(raw: String?): RecurrenceEndType =
@@ -47,7 +60,15 @@ object RecurrenceEngine {
         val nextRuleComponentId: Long
     )
 
-    private val shortTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.getDefault())
+    private val shortTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
+
+    fun isDeadlineReminderLabel(label: String?): Boolean {
+        if (label.isNullOrBlank()) return false
+        return label.contains("截止") ||
+            label.contains("deadline", ignoreCase = true) ||
+            label.contains("before end", ignoreCase = true) ||
+            label.contains("due", ignoreCase = true)
+    }
 
     /**
      * 基于当前任务窗口与重复规则计算下一期时间窗口。
@@ -167,7 +188,7 @@ object RecurrenceEngine {
         val oldEffectiveStart = if (oldStartMs > 0L) oldStartMs else oldDeadlineMs
         val midpoint = oldEffectiveStart + (oldDeadlineMs - oldEffectiveStart).coerceAtLeast(0L) / 2L
         return sourceReminders.map { r ->
-            val anchorDeadline = (r.label?.contains("截止") == true) ||
+            val anchorDeadline = isDeadlineReminderLabel(r.label) ||
                 (oldDeadlineMs > oldEffectiveStart && r.triggerAt >= midpoint)
             val newTriggerAt = if (anchorDeadline) {
                 val offsetBeforeDeadline = oldDeadlineMs - r.triggerAt
@@ -235,48 +256,92 @@ object RecurrenceEngine {
         return inherited
     }
 
-    fun formatRuleSummary(rule: RecurrenceRuleData): String {
+    fun formatRuleSummary(
+        rule: RecurrenceRuleData,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): String {
         val freq = RecurrenceFreq.fromCode(rule.freq)
         val interval = rule.interval.coerceAtLeast(1)
-        val base = when (freq) {
-            RecurrenceFreq.DAILY -> if (interval == 1) "每天" else "每 $interval 天"
-            RecurrenceFreq.INTERVAL_DAYS -> "每 $interval 天"
-            RecurrenceFreq.WEEKLY -> {
-                val days = rule.daysOfWeek.filter { it in 1..7 }.distinct().sorted()
-                val weekPrefix = if (interval == 1) "每周" else "每 $interval 周"
-                if (days.isEmpty()) {
-                    weekPrefix
-                } else {
-                    "$weekPrefix ${days.joinToString("、") { dayOfWeekShortLabel(it) }}"
+        val base = if (isChinese) {
+            when (freq) {
+                RecurrenceFreq.DAILY -> if (interval == 1) "每天" else "每 $interval 天"
+                RecurrenceFreq.INTERVAL_DAYS -> "每 $interval 天"
+                RecurrenceFreq.WEEKLY -> {
+                    val days = rule.daysOfWeek.filter { it in 1..7 }.distinct().sorted()
+                    val weekPrefix = if (interval == 1) "每周" else "每 $interval 周"
+                    if (days.isEmpty()) {
+                        weekPrefix
+                    } else {
+                        "$weekPrefix ${days.joinToString("、") { dayOfWeekShortLabel(it, true) }}"
+                    }
                 }
+                RecurrenceFreq.MONTHLY -> {
+                    val monthPrefix = if (interval == 1) "每月" else "每 $interval 个月"
+                    val dayPart = rule.dayOfMonth?.let { "${it}日" }.orEmpty()
+                    "$monthPrefix$dayPart"
+                }
+                RecurrenceFreq.YEARLY -> if (interval == 1) "每年" else "每 $interval 年"
             }
-            RecurrenceFreq.MONTHLY -> {
-                val monthPrefix = if (interval == 1) "每月" else "每 $interval 个月"
-                val dayPart = rule.dayOfMonth?.let { "${it}日" }.orEmpty()
-                "$monthPrefix$dayPart"
+        } else {
+            when (freq) {
+                RecurrenceFreq.DAILY -> if (interval == 1) "Daily" else "Every $interval days"
+                RecurrenceFreq.INTERVAL_DAYS -> "Every $interval days"
+                RecurrenceFreq.WEEKLY -> {
+                    val days = rule.daysOfWeek.filter { it in 1..7 }.distinct().sorted()
+                    val weekPrefix = if (interval == 1) "Weekly" else "Every ${interval}w"
+                    if (days.isEmpty()) {
+                        weekPrefix
+                    } else {
+                        "$weekPrefix (${days.joinToString(", ") { dayOfWeekShortLabel(it, false) }})"
+                    }
+                }
+                RecurrenceFreq.MONTHLY -> {
+                    val monthPrefix = if (interval == 1) "Monthly" else "Every ${interval}m"
+                    val dayPart = rule.dayOfMonth?.let { " on day $it" }.orEmpty()
+                    "$monthPrefix$dayPart"
+                }
+                RecurrenceFreq.YEARLY -> if (interval == 1) "Yearly" else "Every $interval yrs"
             }
-            RecurrenceFreq.YEARLY -> if (interval == 1) "每年" else "每 $interval 年"
         }
 
         val suffix = when (RecurrenceEndType.fromCode(rule.endType)) {
-            RecurrenceEndType.AFTER_COUNT -> rule.remainingCount?.let { " · 剩${it}次" }.orEmpty()
+            RecurrenceEndType.AFTER_COUNT -> rule.remainingCount?.let {
+                if (isChinese) " · 剩${it}次" else " · ${it} left"
+            }.orEmpty()
             RecurrenceEndType.UNTIL_DATE -> rule.untilEpochMs?.let {
-                " · 截至${formatDateOnly(it)}"
+                if (isChinese) " · 截至${formatDateOnly(it)}" else " · until ${formatDateOnly(it)}"
             }.orEmpty()
             RecurrenceEndType.NEVER -> ""
         }
-        return if (rule.isPaused) "$base (已暂停)$suffix" else "$base$suffix"
+        return if (rule.isPaused) {
+            if (isChinese) "$base (已暂停)$suffix" else "$base (Paused)$suffix"
+        } else {
+            "$base$suffix"
+        }
     }
 
-    fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
-        1 -> "周一"
-        2 -> "周二"
-        3 -> "周三"
-        4 -> "周四"
-        5 -> "周五"
-        6 -> "周六"
-        7 -> "周日"
-        else -> ""
+    fun dayOfWeekShortLabel(isoDay: Int, isChinese: Boolean = AppLocaleManager.isChinese()): String = if (isChinese) {
+        when (isoDay) {
+            1 -> "周一"
+            2 -> "周二"
+            3 -> "周三"
+            4 -> "周四"
+            5 -> "周五"
+            6 -> "周六"
+            7 -> "周日"
+            else -> ""
+        }
+    } else {
+        when (isoDay) {
+            1 -> "Mon"
+            2 -> "Tue"
+            3 -> "Wed"
+            4 -> "Thu"
+            5 -> "Fri"
+            6 -> "Sat"
+            7 -> "Sun"
+            else -> ""
+        }
     }
 
     fun formatShortDateTime(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): String =
@@ -286,25 +351,31 @@ object RecurrenceEngine {
         Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate().toString()
 
     /**
-     * 自然语言正则兜底提取常见周期表达（供端侧或轻量模型缺省时补充）。
+     * 自然语言正则兜底提取常见周期表达（同时支持中文与英文表达）。
      */
     fun extractFallbackFromText(rawText: String, baseStartMs: Long = System.currentTimeMillis()): RecurrenceRuleData? {
         val text = rawText.trim()
         if (text.isBlank()) return null
 
-        val intervalDaysMatch = Regex("""每\s*(\d+)\s*天""").find(text)
+        val intervalDaysMatch = Regex("""每\s*(\d+)\s*天|every\s+(\d+)\s+days?""", RegexOption.IGNORE_CASE).find(text)
         if (intervalDaysMatch != null) {
-            val n = intervalDaysMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 365) ?: 1
+            val n = (intervalDaysMatch.groupValues[1].ifBlank { intervalDaysMatch.groupValues[2] })
+                .toIntOrNull()?.coerceIn(1, 365) ?: 1
             return RecurrenceRuleData(
                 freq = if (n == 1) RecurrenceFreq.DAILY.code else RecurrenceFreq.INTERVAL_DAYS.code,
                 interval = n
             )
         }
 
-        if (text.contains("每天") || text.contains("每日")) {
+        if (text.contains("每天") ||
+            text.contains("每日") ||
+            Regex("""\b(every\s+day|daily)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        ) {
             return RecurrenceRuleData(freq = RecurrenceFreq.DAILY.code, interval = 1)
         }
-        if (text.contains("工作日")) {
+        if (text.contains("工作日") ||
+            Regex("""\b(weekdays?|every\s+weekday)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        ) {
             return RecurrenceRuleData(
                 freq = RecurrenceFreq.WEEKLY.code,
                 interval = 1,
@@ -313,9 +384,18 @@ object RecurrenceEngine {
         }
 
         val weeklyPrefix = Regex("""每\s*(\d+)?\s*周(?:[一二三四五六日天、,，和\s]+)""").find(text)
-        if (weeklyPrefix != null || text.contains("每周") || text.contains("每星期")) {
-            val interval = Regex("""每\s*(\d+)\s*周""").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 52) ?: 1
-            val days = parseWeekdaysFromChinese(text)
+        val enWeeklyMatch = Regex("""\b(?:every\s+(?:(\d+)\s+weeks?|weekly)|weekly)\b""", RegexOption.IGNORE_CASE).find(text)
+        val enWeekdayDirect = parseWeekdaysFromEnglish(text)
+        if (weeklyPrefix != null ||
+            text.contains("每周") ||
+            text.contains("每星期") ||
+            enWeeklyMatch != null ||
+            (Regex("""\bevery\s+(?:mon|tue|wed|thu|fri|sat|sun)""", RegexOption.IGNORE_CASE).containsMatchIn(text) && enWeekdayDirect.isNotEmpty())
+        ) {
+            val zhInterval = Regex("""每\s*(\d+)\s*周""").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val enInterval = enWeeklyMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val interval = (zhInterval ?: enInterval ?: 1).coerceIn(1, 52)
+            val days = (parseWeekdaysFromChinese(text) + enWeekdayDirect).distinct().sorted()
             return RecurrenceRuleData(
                 freq = RecurrenceFreq.WEEKLY.code,
                 interval = interval,
@@ -324,10 +404,16 @@ object RecurrenceEngine {
         }
 
         val monthlyMatch = Regex("""每\s*(\d+)?\s*个?月\s*(\d{1,2})?\s*[日号]?""").find(text)
-        if (monthlyMatch != null) {
-            val interval = monthlyMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 24) ?: 1
+        val enMonthlyMatch = Regex("""\b(?:every\s+(\d+)\s+months?|monthly|every\s+month)\b""", RegexOption.IGNORE_CASE).find(text)
+        if (monthlyMatch != null || enMonthlyMatch != null) {
+            val interval = (monthlyMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: enMonthlyMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: 1).coerceIn(1, 24)
             val defaultDom = Instant.ofEpochMilli(baseStartMs).atZone(ZoneId.systemDefault()).dayOfMonth
-            val dom = monthlyMatch.groupValues[2].toIntOrNull()?.coerceIn(1, 31) ?: defaultDom
+            val dom = monthlyMatch?.groupValues?.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 31)
+                ?: Regex("""\bon\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b""", RegexOption.IGNORE_CASE)
+                    .find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 31)
+                ?: defaultDom
             return RecurrenceRuleData(
                 freq = RecurrenceFreq.MONTHLY.code,
                 interval = interval,
@@ -335,7 +421,9 @@ object RecurrenceEngine {
             )
         }
 
-        if (text.contains("每年")) {
+        if (text.contains("每年") ||
+            Regex("""\b(every\s+year|yearly|annually)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        ) {
             return RecurrenceRuleData(freq = RecurrenceFreq.YEARLY.code, interval = 1)
         }
         return null
@@ -352,6 +440,23 @@ object RecurrenceEngine {
         if (window.contains('五')) result.add(5)
         if (window.contains('六')) result.add(6)
         if (window.contains('日') || window.contains('天')) result.add(7)
+        return result.sorted()
+    }
+
+    private fun parseWeekdaysFromEnglish(text: String): List<Int> {
+        val result = linkedSetOf<Int>()
+        val checks = listOf(
+            1 to Regex("""\bmon(?:day)?s?\b""", RegexOption.IGNORE_CASE),
+            2 to Regex("""\btue(?:sday)?s?\b""", RegexOption.IGNORE_CASE),
+            3 to Regex("""\bwed(?:nesday)?s?\b""", RegexOption.IGNORE_CASE),
+            4 to Regex("""\bthu(?:rsday)?s?\b""", RegexOption.IGNORE_CASE),
+            5 to Regex("""\bfri(?:day)?s?\b""", RegexOption.IGNORE_CASE),
+            6 to Regex("""\bsat(?:urday)?s?\b""", RegexOption.IGNORE_CASE),
+            7 to Regex("""\bsun(?:day)?s?\b""", RegexOption.IGNORE_CASE)
+        )
+        checks.forEach { (isoDay, regex) ->
+            if (regex.containsMatchIn(text)) result.add(isoDay)
+        }
         return result.sorted()
     }
 

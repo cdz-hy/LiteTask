@@ -225,7 +225,10 @@ data class FileAttachmentData(
     @SerializedName("is_managed_copy", alternate = ["g"]) val isManagedCopy: Boolean = false
 ) {
     fun effectiveDisplayName(): String =
-        displayAlias?.trim()?.takeIf { it.isNotEmpty() } ?: fileName.ifBlank { "未命名附件" }
+        displayAlias?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fileName.ifBlank {
+                if (com.litetask.app.util.AppLocaleManager.isChinese()) "未命名附件" else "Untitled Attachment"
+            }
 }
 
 @Keep

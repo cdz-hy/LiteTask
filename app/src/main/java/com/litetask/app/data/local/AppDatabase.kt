@@ -280,10 +280,15 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private fun insertDefaultCategories(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (1, '工作', '#0B57D0', 'default', 1)")
-            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (2, '生活', '#146C2E', 'default', 1)")
-            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (3, '学习', '#65558F', 'default', 1)")
-            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (4, '紧急', '#B3261E', 'default', 1)")
+            val isZh = com.litetask.app.util.AppLocaleManager.isChinese()
+            val workName = if (isZh) "工作" else "Work"
+            val lifeName = if (isZh) "生活" else "Life"
+            val studyName = if (isZh) "学习" else "Study"
+            val urgentName = if (isZh) "紧急" else "Urgent"
+            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (1, '$workName', '#0B57D0', 'default', 1)")
+            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (2, '$lifeName', '#146C2E', 'default', 1)")
+            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (3, '$studyName', '#65558F', 'default', 1)")
+            db.execSQL("INSERT OR IGNORE INTO categories (id, name, color_hex, icon_name, is_default) VALUES (4, '$urgentName', '#B3261E', 'default', 1)")
         }
 
         private val databaseCallback = object : Callback() {
