@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.litetask.app.R
+import com.litetask.app.util.AppLocaleManager
 import androidx.compose.ui.draw.clip
 import coil.compose.AsyncImage
 
@@ -60,7 +61,11 @@ fun TextInputDialog(
                 val size = sizeIndex?.let { cursor.getLong(it) } ?: 0L
                 cursor?.close()
                 if (size > 5 * 1024 * 1024) {
-                    android.widget.Toast.makeText(context, "图片大小不能超过 5MB", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(
+                        context,
+                        if (AppLocaleManager.isChinese(context)) "图片大小不能超过 5MB" else "Image size must not exceed 5 MB",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                     false
                 } else {
                     true
@@ -379,7 +384,7 @@ fun TextInputDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "取消分析",
+                                text = if (AppLocaleManager.isChinese(context)) "取消分析" else "Cancel Analysis",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

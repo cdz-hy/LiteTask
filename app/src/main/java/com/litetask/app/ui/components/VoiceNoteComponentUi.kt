@@ -43,6 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.litetask.app.data.model.VoiceNoteData
 import com.litetask.app.data.model.VoiceNoteSupport
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.AttachmentStorageHelper
 import com.litetask.app.util.VoiceNotePlaybackState
 import com.litetask.app.util.VoiceNotePlayerManager
@@ -69,6 +70,7 @@ fun VoiceNoteCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val scope = rememberCoroutineScope()
     val isActive = playbackState.activeKey == componentKey
     val isPlaying = isActive && playbackState.isPlaying
@@ -120,7 +122,7 @@ fun VoiceNoteCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = data.label?.trim()?.takeIf { it.isNotEmpty() } ?: "语音备忘录",
+                    text = data.label?.trim()?.takeIf { it.isNotEmpty() } ?: if (isZh) "语音备忘录" else "Voice Note",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -144,7 +146,7 @@ fun VoiceNoteCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "编辑标题与转写文本",
+                            contentDescription = if (isZh) "编辑标题与转写文本" else "Edit title & transcript",
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -155,7 +157,7 @@ fun VoiceNoteCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "分享音频",
+                        contentDescription = if (isZh) "分享音频" else "Share audio",
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -168,7 +170,7 @@ fun VoiceNoteCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "删除语音备忘",
+                        contentDescription = if (isZh) "删除语音备忘" else "Delete voice note",
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -193,7 +195,7 @@ fun VoiceNoteCard(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "暂停" else "播放",
+                        contentDescription = if (isPlaying) (if (isZh) "暂停" else "Pause") else (if (isZh) "播放" else "Play"),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -227,7 +229,11 @@ fun VoiceNoteCard(
 
             if (!isAccessible) {
                 Text(
-                    text = "音频文件暂不可用（可能已被外部清理或未随纯文本备份导入）",
+                    text = if (isZh) {
+                        "音频文件暂不可用（可能已被外部清理或未随纯文本备份导入）"
+                    } else {
+                        "Audio file unavailable (removed externally or omitted from text-only backup)"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -251,11 +257,15 @@ fun VoiceNoteCard(
                                     result.onSuccess { text ->
                                         onUpdateData(data.copy(transcript = text))
                                         transcriptExpanded = true
-                                        Toast.makeText(context, "语音转文字完成", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            if (isZh) "语音转文字完成" else "Transcription complete",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }.onFailure { err ->
                                         Toast.makeText(
                                             context,
-                                            err.message ?: "转写失败，请检查语音服务配置",
+                                            err.message ?: if (isZh) "转写失败，请检查语音服务配置" else "Transcription failed; check speech settings",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -272,7 +282,7 @@ fun VoiceNoteCard(
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("识别中...", style = MaterialTheme.typography.labelSmall)
+                                Text(if (isZh) "识别中..." else "Transcribing...", style = MaterialTheme.typography.labelSmall)
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.Subtitles,
@@ -281,7 +291,11 @@ fun VoiceNoteCard(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (data.transcript.isNullOrBlank()) "转为文字" else "重新转写",
+                                    text = if (data.transcript.isNullOrBlank()) {
+                                        if (isZh) "转为文字" else "Transcribe"
+                                    } else {
+                                        if (isZh) "重新转写" else "Re-transcribe"
+                                    },
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -302,7 +316,7 @@ fun VoiceNoteCard(
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("生成子任务", style = MaterialTheme.typography.labelSmall)
+                            Text(if (isZh) "生成子任务" else "Subtasks", style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -314,7 +328,7 @@ fun VoiceNoteCard(
                         ) {
                             Icon(
                                 imageVector = if (transcriptExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (transcriptExpanded) "收起转写" else "展开转写",
+                                contentDescription = if (transcriptExpanded) (if (isZh) "收起转写" else "Collapse transcript") else (if (isZh) "展开转写" else "Expand transcript"),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -403,26 +417,27 @@ private fun EditVoiceNoteMetaDialog(
     onDismiss: () -> Unit,
     onSave: (VoiceNoteData) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var label by remember(data) { mutableStateOf(data.label.orEmpty()) }
     var transcript by remember(data) { mutableStateOf(data.transcript.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("编辑语音备忘信息") },
+        title = { Text(if (isZh) "编辑语音备忘信息" else "Edit Voice Note") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("备忘标题（可选）") },
-                    placeholder = { Text("如：客户口头需求确认") },
+                    label = { Text(if (isZh) "备忘标题（可选）" else "Label (optional)") },
+                    placeholder = { Text(if (isZh) "如：客户口头需求确认" else "e.g., Client call summary") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = transcript,
                     onValueChange = { transcript = it },
-                    label = { Text("文字记录 / 转写文本") },
-                    placeholder = { Text("补充或修订语音要点...") },
+                    label = { Text(if (isZh) "文字记录 / 转写文本" else "Transcript / Notes") },
+                    placeholder = { Text(if (isZh) "补充或修订语音要点..." else "Add or edit transcript notes...") },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
@@ -439,10 +454,10 @@ private fun EditVoiceNoteMetaDialog(
                         )
                     )
                 }
-            ) { Text("保存") }
+            ) { Text(if (isZh) "保存" else "Save") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
         }
     )
 }
@@ -456,6 +471,7 @@ fun RecordVoiceNoteDialog(
     onConfirm: (VoiceNoteData) -> Unit
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     var hasMicPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -484,7 +500,11 @@ fun RecordVoiceNoteDialog(
         val output = recorder.stopAndSave()
         isRecording = false
         if (output == null) {
-            Toast.makeText(context, "录音时长过短或写入失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (isZh) "录音时长过短或写入失败" else "Recording too short or failed to save",
+                Toast.LENGTH_SHORT
+            ).show()
             onDismiss()
             return
         }
@@ -517,7 +537,7 @@ fun RecordVoiceNoteDialog(
             if (recorder.start()) {
                 isRecording = true
             } else {
-                recordError = "无法开启麦克风录音，请确认未被其他应用占用"
+                recordError = if (isZh) "无法开启麦克风录音，请确认未被其他应用占用" else "Cannot start microphone; check if another app is using it"
             }
         }
     }
@@ -533,7 +553,11 @@ fun RecordVoiceNoteDialog(
                 livePeaks.removeAt(0)
             }
             if (elapsedMs >= VoiceNoteSupport.MAX_RECORDING_DURATION_MS) {
-                Toast.makeText(context, "已达单条 3 分钟录制上限，自动保存", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (isZh) "已达单条 3 分钟录制上限，自动保存" else "Reached 3-minute limit; saving automatically",
+                    Toast.LENGTH_SHORT
+                ).show()
                 finishAndEmit()
                 break
             }
@@ -569,7 +593,7 @@ fun RecordVoiceNoteDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "录制语音备忘",
+                    text = if (isZh) "录制语音备忘" else "Record Voice Note",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -578,17 +602,17 @@ fun RecordVoiceNoteDialog(
                     !hasMicPermission -> {
                         Text(
                             text = if (permissionDeniedOnce) {
-                                "需要麦克风权限以录制任务语音备忘。"
+                                if (isZh) "需要麦克风权限以录制任务语音备忘。" else "Microphone permission is required to record voice notes."
                             } else {
-                                "正在请求麦克风录音权限..."
+                                if (isZh) "正在请求麦克风录音权限..." else "Requesting microphone permission..."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TextButton(onClick = onDismiss) { Text("取消") }
+                            TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
                             Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                                Text("授予权限")
+                                Text(if (isZh) "授予权限" else "Grant")
                             }
                             if (permissionDeniedOnce) {
                                 OutlinedButton(
@@ -599,7 +623,7 @@ fun RecordVoiceNoteDialog(
                                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         runCatching { context.startActivity(intent) }
                                     }
-                                ) { Text("系统设置") }
+                                ) { Text(if (isZh) "系统设置" else "Settings") }
                             }
                         }
                     }
@@ -609,7 +633,7 @@ fun RecordVoiceNoteDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error
                         )
-                        TextButton(onClick = onDismiss) { Text("关闭") }
+                        TextButton(onClick = onDismiss) { Text(if (isZh) "关闭" else "Close") }
                     }
                     else -> {
                         Text(
@@ -632,8 +656,8 @@ fun RecordVoiceNoteDialog(
                         OutlinedTextField(
                             value = label,
                             onValueChange = { label = it },
-                            label = { Text("备忘标题（可选）") },
-                            placeholder = { Text("如：方案沟通关键结论") },
+                            label = { Text(if (isZh) "备忘标题（可选）" else "Label (optional)") },
+                            placeholder = { Text(if (isZh) "如：方案沟通关键结论" else "e.g., Design review notes") },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -650,7 +674,7 @@ fun RecordVoiceNoteDialog(
                                     onDismiss()
                                 }
                             ) {
-                                Text("取消并丢弃")
+                                Text(if (isZh) "取消并丢弃" else "Discard")
                             }
 
                             Button(
@@ -665,7 +689,7 @@ fun RecordVoiceNoteDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("完成并保存")
+                                Text(if (isZh) "完成并保存" else "Save Note")
                             }
                         }
                     }

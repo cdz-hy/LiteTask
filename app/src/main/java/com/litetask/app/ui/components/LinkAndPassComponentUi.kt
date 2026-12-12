@@ -36,6 +36,7 @@ import com.litetask.app.data.model.AccessPassData
 import com.litetask.app.data.model.LinkAndPassSupport
 import com.litetask.app.data.model.LinkAndPassSupport.effectiveTitle
 import com.litetask.app.data.model.LinkBookmarkData
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 网页/深链接书签卡片（带品牌识别徽章、直达与一键复制）
@@ -113,19 +114,27 @@ fun LinkBookmarkCard(
                 }
             }
 
+            val isZh = AppLocaleManager.isChinese(context)
             IconButton(
-                onClick = { copyToClipboard(context, "链接", data.url, "已复制链接") },
+                onClick = {
+                    copyToClipboard(
+                        context,
+                        if (isZh) "链接" else "Link",
+                        data.url,
+                        if (isZh) "已复制链接" else "Link copied"
+                    )
+                },
                 modifier = Modifier.size(32.dp)
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "复制链接", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.ContentCopy, contentDescription = if (isZh) "复制链接" else "Copy link", modifier = Modifier.size(16.dp))
             }
             if (onEdit != null) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Edit, contentDescription = "编辑链接", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Edit, contentDescription = if (isZh) "编辑链接" else "Edit link", modifier = Modifier.size(16.dp))
                 }
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "删除", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = if (isZh) "删除" else "Remove", modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -191,13 +200,14 @@ fun AccessPassCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                val isZh = AppLocaleManager.isChinese(context)
                 if (onEdit != null) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "编辑", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, contentDescription = if (isZh) "编辑" else "Edit", modifier = Modifier.size(16.dp))
                     }
                 }
                 IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "删除", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, contentDescription = if (isZh) "删除" else "Remove", modifier = Modifier.size(16.dp))
                 }
             }
 
@@ -224,13 +234,14 @@ fun AccessPassCard(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+                val isZhActions = AppLocaleManager.isChinese(context)
                 FilledTonalButton(
                     onClick = {
                         copyToClipboard(
                             context = context,
                             label = data.title,
                             text = data.primaryCode,
-                            toastMessage = "已复制：${data.primaryCode}"
+                            toastMessage = if (isZhActions) "已复制：${data.primaryCode}" else "Copied: ${data.primaryCode}"
                         )
                     },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -238,22 +249,38 @@ fun AccessPassCard(
                 ) {
                     Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("复制", fontSize = 12.sp)
+                    Text(if (isZhActions) "复制" else "Copy", fontSize = 12.sp)
                 }
             }
 
             val hasSecret = !data.secondarySecret.isNullOrBlank()
             val hasActionUrl = !data.actionUrl.isNullOrBlank()
             if (hasSecret || hasActionUrl) {
+                val isZhPills = AppLocaleManager.isChinese(context)
                 Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     data.secondarySecret?.takeIf { it.isNotBlank() }?.let { secret ->
-                        val secretValue = secret.removePrefix("密码").removePrefix("口令").trim().ifBlank { secret }
+                        val secretValue = secret
+                            .removePrefix("密码")
+                            .removePrefix("口令")
+                            .removePrefix("Passcode")
+                            .removePrefix("Code")
+                            .removePrefix(":")
+                            .removePrefix("：")
+                            .trim()
+                            .ifBlank { secret }
                         AssistChip(
-                            onClick = { copyToClipboard(context, "密码/口令", secretValue, "已复制：$secretValue") },
+                            onClick = {
+                                copyToClipboard(
+                                    context,
+                                    if (isZhPills) "密码/口令" else "Passcode",
+                                    secretValue,
+                                    if (isZhPills) "已复制：$secretValue" else "Copied: $secretValue"
+                                )
+                            },
                             leadingIcon = { Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(14.dp)) },
                             label = { Text(secret, maxLines = 1) }
                         )
@@ -262,7 +289,7 @@ fun AccessPassCard(
                         AssistChip(
                             onClick = { openLinkBookmark(context, LinkBookmarkData(url = url, title = data.title)) },
                             leadingIcon = { Icon(Icons.Default.Launch, null, modifier = Modifier.size(14.dp)) },
-                            label = { Text("一键进入") }
+                            label = { Text(if (isZhPills) "一键进入" else "Open") }
                         )
                     }
                 }
@@ -295,9 +322,10 @@ fun AddLinkBookmarkDialog(
         }
     }
 
+    val isZh = AppLocaleManager.isChinese(context)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialData == null) "添加网页/深链接" else "编辑网页/深链接") },
+        title = { Text(if (initialData == null) (if (isZh) "添加网页/深链接" else "Add Link / Deep Link") else (if (isZh) "编辑网页/深链接" else "Edit Link")) },
         text = {
             Column(
                 modifier = Modifier
@@ -313,30 +341,30 @@ fun AddLinkBookmarkDialog(
                         if (extracted != null) {
                             rawUrl = extracted.url
                             title = extracted.title.orEmpty()
-                            Toast.makeText(context, "已从剪贴板识别链接与标题", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, if (isZh) "已从剪贴板识别链接与标题" else "Extracted link & title from clipboard", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "剪贴板中未检测到有效链接", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, if (isZh) "剪贴板中未检测到有效链接" else "No valid link detected in clipboard", Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("一键识别剪贴板分享链接")
+                    Text(if (isZh) "一键识别剪贴板分享链接" else "Paste & Detect Link from Clipboard")
                 }
 
                 OutlinedTextField(
                     value = rawUrl,
                     onValueChange = { next ->
-                        // 若直接粘贴带中文前缀的分享文案，自动分离 URL 与标题
+                        // 若直接粘贴带前缀的分享文案，自动分离 URL 与标题
                         if (next.length - rawUrl.length > 8 && next.contains("http")) {
                             tryAutoExtract(next)
                         } else {
                             rawUrl = next
                         }
                     },
-                    label = { Text("链接 URL 或 App 深链") },
-                    placeholder = { Text("https://... 或粘贴整段微信/飞书分享") },
+                    label = { Text(if (isZh) "链接 URL 或 App 深链" else "URL or Deep Link") },
+                    placeholder = { Text(if (isZh) "https://... 或粘贴整段微信/飞书分享" else "https://... or paste shared text") },
                     leadingIcon = { Icon(Icons.Default.Link, null) },
                     singleLine = false,
                     maxLines = 3,
@@ -346,7 +374,7 @@ fun AddLinkBookmarkDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("标题（可选，留空自动取域名）") },
+                    label = { Text(if (isZh) "标题（可选，留空自动取域名）" else "Title (optional; uses domain if blank)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -354,7 +382,7 @@ fun AddLinkBookmarkDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注（可选）") },
+                    label = { Text(if (isZh) "备注（可选）" else "Note (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -365,7 +393,7 @@ fun AddLinkBookmarkDialog(
                 onClick = {
                     val cleanedUrl = LinkAndPassSupport.normalizeLaunchUrl(rawUrl)
                     if (cleanedUrl.isBlank()) {
-                        Toast.makeText(context, "请输入有效的 URL 或链接", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, if (isZh) "请输入有效的 URL 或链接" else "Please enter a valid URL", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
                     val brand = LinkAndPassSupport.resolveBrandMeta(cleanedUrl)
@@ -379,11 +407,11 @@ fun AddLinkBookmarkDialog(
                     )
                 }
             ) {
-                Text("确定")
+                Text(if (isZh) "确定" else "Confirm")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
         }
     )
 }
@@ -401,55 +429,55 @@ private data class AccessPassFieldSpec(
     val titlePlaceholder: String
 )
 
-private fun accessPassFieldSpec(type: LinkAndPassSupport.AccessPassType): AccessPassFieldSpec =
+private fun accessPassFieldSpec(type: LinkAndPassSupport.AccessPassType, isZh: Boolean): AccessPassFieldSpec =
     when (type) {
         LinkAndPassSupport.AccessPassType.MEETING -> AccessPassFieldSpec(
-            codeLabel = "会议号 *",
-            codePlaceholder = "如 882 341 990",
-            quickSecretLabel = "入会密码",
-            quickSecretPlaceholder = "可选",
-            titleLabel = "会议主题（选填，留空自动命名）",
-            titlePlaceholder = "如：每周产品评审"
+            codeLabel = if (isZh) "会议号 *" else "Meeting ID *",
+            codePlaceholder = if (isZh) "如 882 341 990" else "e.g., 882 341 990",
+            quickSecretLabel = if (isZh) "入会密码" else "Passcode",
+            quickSecretPlaceholder = if (isZh) "可选" else "Optional",
+            titleLabel = if (isZh) "会议主题（选填，留空自动命名）" else "Topic (optional)",
+            titlePlaceholder = if (isZh) "如：每周产品评审" else "e.g., Weekly Product Sync"
         )
         LinkAndPassSupport.AccessPassType.PICKUP -> AccessPassFieldSpec(
-            codeLabel = "取件码 *",
-            codePlaceholder = "如 3-2-1048",
-            quickSecretLabel = "柜门/备注",
-            quickSecretPlaceholder = "可选",
-            titleLabel = "驿站 / 快递名称（选填）",
-            titlePlaceholder = "如：菜鸟驿站 · 京东快递"
+            codeLabel = if (isZh) "取件码 *" else "Pickup Code *",
+            codePlaceholder = if (isZh) "如 3-2-1048" else "e.g., 3-2-1048",
+            quickSecretLabel = if (isZh) "柜门/备注" else "Locker / Note",
+            quickSecretPlaceholder = if (isZh) "可选" else "Optional",
+            titleLabel = if (isZh) "驿站 / 快递名称（选填）" else "Courier / Station (optional)",
+            titlePlaceholder = if (isZh) "如：菜鸟驿站 · 京东快递" else "e.g., Parcel Locker"
         )
         LinkAndPassSupport.AccessPassType.TICKET -> AccessPassFieldSpec(
-            codeLabel = "车次 / 座位号 *",
-            codePlaceholder = "如 G1234 05车12A",
-            quickSecretLabel = "检票口",
-            quickSecretPlaceholder = "如 A12",
-            titleLabel = "行程摘要（选填）",
-            titlePlaceholder = "如：北京南 → 上海虹桥"
+            codeLabel = if (isZh) "车次 / 座位号 *" else "Train / Seat *",
+            codePlaceholder = if (isZh) "如 G1234 05车12A" else "e.g., G1234 Car 5 Seat 12A",
+            quickSecretLabel = if (isZh) "检票口" else "Gate",
+            quickSecretPlaceholder = if (isZh) "如 A12" else "e.g., A12",
+            titleLabel = if (isZh) "行程摘要（选填）" else "Trip Summary (optional)",
+            titlePlaceholder = if (isZh) "如：北京南 → 上海虹桥" else "e.g., Flight / Rail Trip"
         )
         LinkAndPassSupport.AccessPassType.VERIFY -> AccessPassFieldSpec(
-            codeLabel = "核销 / 预约码 *",
-            codePlaceholder = "如 XY9988",
-            quickSecretLabel = "凭证密码",
-            quickSecretPlaceholder = "可选",
-            titleLabel = "预约门店 / 事项（选填）",
-            titlePlaceholder = "如：口腔医院 / 展馆门票"
+            codeLabel = if (isZh) "核销 / 预约码 *" else "Booking Code *",
+            codePlaceholder = if (isZh) "如 XY9988" else "e.g., XY9988",
+            quickSecretLabel = if (isZh) "凭证密码" else "PIN / Secret",
+            quickSecretPlaceholder = if (isZh) "可选" else "Optional",
+            titleLabel = if (isZh) "预约门店 / 事项（选填）" else "Venue / Event (optional)",
+            titlePlaceholder = if (isZh) "如：口腔医院 / 展馆门票" else "e.g., Clinic / Museum"
         )
         LinkAndPassSupport.AccessPassType.SEAT -> AccessPassFieldSpec(
-            codeLabel = "考场 / 座位号 *",
-            codePlaceholder = "如 第12考场 08座",
-            quickSecretLabel = "准考证号",
-            quickSecretPlaceholder = "可选",
-            titleLabel = "考试科目 / 地点（选填）",
-            titlePlaceholder = "如：雅思口语 · 教学楼302"
+            codeLabel = if (isZh) "考场 / 座位号 *" else "Room / Seat *",
+            codePlaceholder = if (isZh) "如 第12考场 08座" else "e.g., Room 12, Seat 08",
+            quickSecretLabel = if (isZh) "准考证号" else "Ticket No.",
+            quickSecretPlaceholder = if (isZh) "可选" else "Optional",
+            titleLabel = if (isZh) "考试科目 / 地点（选填）" else "Exam / Location (optional)",
+            titlePlaceholder = if (isZh) "如：雅思口语 · 教学楼302" else "e.g., IELTS · Hall 302"
         )
         LinkAndPassSupport.AccessPassType.OTHER -> AccessPassFieldSpec(
-            codeLabel = "凭证码 *",
-            codePlaceholder = "输入验证码或号牌",
-            quickSecretLabel = "附加密码",
-            quickSecretPlaceholder = "可选",
-            titleLabel = "凭证名称（选填）",
-            titlePlaceholder = "如：门禁通行码"
+            codeLabel = if (isZh) "凭证码 *" else "Code *",
+            codePlaceholder = if (isZh) "输入验证码或号牌" else "Enter code or reference number",
+            quickSecretLabel = if (isZh) "附加密码" else "PIN / Extra",
+            quickSecretPlaceholder = if (isZh) "可选" else "Optional",
+            titleLabel = if (isZh) "凭证名称（选填）" else "Label (optional)",
+            titlePlaceholder = if (isZh) "如：门禁通行码" else "e.g., Gate Access Code"
         )
     }
 
@@ -460,6 +488,7 @@ fun AddAccessPassDialog(
     onConfirm: (AccessPassData) -> Unit
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     var passType by remember(initialData) {
         mutableStateOf(LinkAndPassSupport.AccessPassType.fromCode(initialData?.passType))
     }
@@ -496,14 +525,14 @@ fun AddAccessPassDialog(
             showMoreDetails = true
         }
         clipboardPreview = null
-        Toast.makeText(context, "已自动填入：${detected.title}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (isZh) "已自动填入：${detected.title}" else "Auto-filled: ${detected.title}", Toast.LENGTH_SHORT).show()
     }
 
-    val fieldSpec = remember(passType) { accessPassFieldSpec(passType) }
+    val fieldSpec = remember(passType, isZh) { accessPassFieldSpec(passType, isZh) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialData == null) "添加凭证/号牌" else "编辑凭证/号牌") },
+        title = { Text(if (initialData == null) (if (isZh) "添加凭证/号牌" else "Add Pass / Code") else (if (isZh) "编辑凭证/号牌" else "Edit Pass / Code")) },
         text = {
             Column(
                 modifier = Modifier
@@ -532,7 +561,7 @@ fun AddAccessPassDialog(
                                 if (detected != null) {
                                     applyDetectedPass(detected)
                                 } else {
-                                    Toast.makeText(context, "剪贴板未检测到取件码、会议号或车次", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, if (isZh) "剪贴板未检测到取件码、会议号或车次" else "No pickup code, meeting ID, or ticket found in clipboard", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -552,9 +581,13 @@ fun AddAccessPassDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (preview != null) {
-                                "识别到${LinkAndPassSupport.AccessPassType.fromCode(preview.passType).label} ${preview.primaryCode} · 点击一键填入"
+                                if (isZh) {
+                                    "识别到${LinkAndPassSupport.AccessPassType.fromCode(preview.passType).localizedLabel(true)} ${preview.primaryCode} · 点击一键填入"
+                                } else {
+                                    "Detected ${LinkAndPassSupport.AccessPassType.fromCode(preview.passType).localizedLabel(false)} ${preview.primaryCode} · Tap to fill"
+                                }
                             } else {
-                                "粘贴剪贴板自动识别（会议号 / 取件码 / 车次）"
+                                if (isZh) "粘贴剪贴板自动识别（会议号 / 取件码 / 车次）" else "Tap to detect from clipboard (meeting ID / pickup / ticket)"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (preview != null) {
@@ -583,7 +616,7 @@ fun AddAccessPassDialog(
                             onClick = { passType = option },
                             label = {
                                 Text(
-                                    text = option.label,
+                                    text = option.localizedLabel(isZh),
                                     fontSize = 12.sp,
                                     maxLines = 1
                                 )
@@ -632,7 +665,11 @@ fun AddAccessPassDialog(
                         .height(32.dp)
                 ) {
                     Text(
-                        text = if (showMoreDetails) "收起更多信息（来源平台 / 直达链接）" else "展开更多（来源平台 / 直达链接）",
+                        text = if (showMoreDetails) {
+                            if (isZh) "收起更多信息（来源平台 / 直达链接）" else "Hide Details (Platform / Action Link)"
+                        } else {
+                            if (isZh) "展开更多（来源平台 / 直达链接）" else "More Details (Platform / Action Link)"
+                        },
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -642,15 +679,15 @@ fun AddAccessPassDialog(
                         OutlinedTextField(
                             value = providerName,
                             onValueChange = { providerName = it },
-                            label = { Text("平台 / 驿站名（可选）") },
-                            placeholder = { Text("如：腾讯会议 / 顺丰 / 12306") },
+                            label = { Text(if (isZh) "平台 / 驿站名（可选）" else "Provider / Venue (optional)") },
+                            placeholder = { Text(if (isZh) "如：腾讯会议 / 顺丰 / 12306" else "e.g., Zoom / FedEx / Airline") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = actionUrl,
                             onValueChange = { actionUrl = it },
-                            label = { Text("直达链接（可选，如入会 URL）") },
+                            label = { Text(if (isZh) "直达链接（可选，如入会 URL）" else "Direct Action URL (optional)") },
                             placeholder = { Text("https://...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -664,12 +701,13 @@ fun AddAccessPassDialog(
                 onClick = {
                     val cleanCode = primaryCode.trim()
                     if (cleanCode.isEmpty()) {
-                        Toast.makeText(context, "请填写${fieldSpec.codeLabel.removeSuffix(" *")}", Toast.LENGTH_SHORT).show()
+                        val fieldName = fieldSpec.codeLabel.removeSuffix(" *")
+                        Toast.makeText(context, if (isZh) "请填写$fieldName" else "Please enter $fieldName", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
                     val resolvedProvider = providerName.trim().takeIf { it.isNotEmpty() }
                     val resolvedTitle = title.trim().ifBlank {
-                        resolvedProvider ?: passType.label
+                        resolvedProvider ?: passType.localizedLabel(isZh)
                     }
                     onConfirm(
                         AccessPassData(
@@ -684,11 +722,11 @@ fun AddAccessPassDialog(
                     )
                 }
             ) {
-                Text("确定")
+                Text(if (isZh) "确定" else "Confirm")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
         }
     )
 }

@@ -34,17 +34,25 @@ import com.litetask.app.R
 import com.litetask.app.data.ai.SubTaskGenerationMode
 import com.litetask.app.data.model.SubTask
 import com.litetask.app.data.model.Task
+import com.litetask.app.util.AppLocaleManager
 
 private data class QuickDecomposeChip(
     val label: String,
     val prompt: String
 )
 
-private val QUICK_DECOMPOSE_CHIPS = listOf(
+private val QUICK_DECOMPOSE_CHIPS_ZH = listOf(
     QuickDecomposeChip("按阶段拆解", "请按「前期准备 → 核心执行 → 核对收尾」分阶段拆解。"),
     QuickDecomposeChip("细化下一步", "请重点将接下来最先需要动手的步骤细化到可直接执行的动作。"),
     QuickDecomposeChip("精简为3~4步", "请高度提炼，生成 3~4 个最关键的里程碑步骤即可。"),
     QuickDecomposeChip("含行前/提交检查", "请加入前置准备清单与交付/截止前自查确认步骤。")
+)
+
+private val QUICK_DECOMPOSE_CHIPS_EN = listOf(
+    QuickDecomposeChip("Phased Plan", "Break this down into phases: Preparation, Core Execution, and Review/Wrap-up."),
+    QuickDecomposeChip("Detail Next Step", "Detail the very first concrete action needed to get started right away."),
+    QuickDecomposeChip("3-4 Key Steps", "Keep it concise with 3-4 essential milestone steps."),
+    QuickDecomposeChip("Pre-Flight Check", "Include a preparation checklist and final pre-submission / departure check.")
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,6 +75,8 @@ fun SubTaskInputDialog(
 
     var selectedImageUris by remember(task.id) { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
+    val quickDecomposeChips = if (isZh) QUICK_DECOMPOSE_CHIPS_ZH else QUICK_DECOMPOSE_CHIPS_EN
     val pickMedia = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(5)
     ) { uris ->
@@ -78,7 +88,11 @@ fun SubTaskInputDialog(
                 val size = sizeIndex?.let { cursor.getLong(it) } ?: 0L
                 cursor?.close()
                 if (size > 5 * 1024 * 1024) {
-                    android.widget.Toast.makeText(context, "图片大小不能超过 5MB", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(
+                        context,
+                        if (isZh) "图片大小不能超过 5MB" else "Image size must not exceed 5 MB",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                     false
                 } else {
                     true
@@ -138,7 +152,7 @@ fun SubTaskInputDialog(
 
                     // 标题
                     Text(
-                        text = "AI 子任务拆解",
+                        text = if (isZh) "AI 子任务拆解" else "AI Subtask Breakdown",
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.Bold
                         ),
@@ -149,7 +163,7 @@ fun SubTaskInputDialog(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "可直接一键拆解，也可点击意图标签、输入要求或上传参考图",
+                        text = if (isZh) "可直接一键拆解，也可点击意图标签、输入要求或上传参考图" else "Tap below to generate, pick a preset, add instructions, or attach reference images",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -173,7 +187,7 @@ fun SubTaskInputDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "当前任务",
+                                    text = if (isZh) "当前任务" else "Task",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -183,7 +197,11 @@ fun SubTaskInputDialog(
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
-                                            text = "已有 ${existingSubTasks.size} 步（已完成 $existingDoneCount / 待办 $existingPendingCount）",
+                                            text = if (isZh) {
+                                                "已有 ${existingSubTasks.size} 步（已完成 $existingDoneCount / 待办 $existingPendingCount）"
+                                            } else {
+                                                "${existingSubTasks.size} steps ($existingDoneCount done / $existingPendingCount pending)"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -222,14 +240,14 @@ fun SubTaskInputDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ModeOptionChip(
-                                label = "基于已有步骤补充后续",
+                                label = if (isZh) "基于已有步骤补充后续" else "Append Follow-Up Steps",
                                 selected = selectedMode == SubTaskGenerationMode.APPEND_NEXT,
                                 enabled = !isAnalyzing,
                                 modifier = Modifier.weight(1f),
                                 onClick = { selectedMode = SubTaskGenerationMode.APPEND_NEXT }
                             )
                             ModeOptionChip(
-                                label = "重新规划待办步骤",
+                                label = if (isZh) "重新规划待办步骤" else "Re-Plan Pending Steps",
                                 selected = selectedMode == SubTaskGenerationMode.REFINE_ALL,
                                 enabled = !isAnalyzing,
                                 modifier = Modifier.weight(1f),
@@ -246,7 +264,7 @@ fun SubTaskInputDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        QUICK_DECOMPOSE_CHIPS.forEach { chip ->
+                        quickDecomposeChips.forEach { chip ->
                             val isSelected = inputText.contains(chip.prompt)
                             FilterChip(
                                 selected = isSelected,
@@ -295,7 +313,11 @@ fun SubTaskInputDialog(
                             ),
                             placeholder = {
                                 Text(
-                                    text = "可选：填写背景细节、限制条件、期望粒度或需要避开的事项（留空也可直接智能拆解）",
+                                    text = if (isZh) {
+                                        "可选：填写背景细节、限制条件、期望粒度或需要避开的事项（留空也可直接智能拆解）"
+                                    } else {
+                                        "Optional: add background details, constraints, or preferred granularity (leave blank for automatic breakdown)"
+                                    },
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                     fontSize = 14.sp
                                 )
@@ -482,7 +504,7 @@ fun SubTaskInputDialog(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "AI 拆解中...",
+                                        text = if (isZh) "AI 拆解中..." else "Breaking down...",
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -494,7 +516,11 @@ fun SubTaskInputDialog(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (hasCustomGuidance) "按要求生成子任务" else "一键智能拆解",
+                                        text = if (hasCustomGuidance) {
+                                            if (isZh) "按要求生成子任务" else "Generate with Instructions"
+                                        } else {
+                                            if (isZh) "一键智能拆解" else "Smart Breakdown"
+                                        },
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
                                     )

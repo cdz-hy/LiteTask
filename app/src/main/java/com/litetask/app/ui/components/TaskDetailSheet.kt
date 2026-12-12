@@ -1,6 +1,9 @@
 package com.litetask.app.ui.components
 
 import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -434,7 +437,7 @@ fun TaskDetailSheet(
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            text = category?.name ?: getTaskTypeName(task.type),
+                                            text = category?.displayName(AppLocaleManager.isChinese(LocalContext.current)) ?: getTaskTypeName(task.type),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = themeColor,
                                             fontWeight = FontWeight.Bold,
@@ -459,7 +462,11 @@ fun TaskDetailSheet(
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
-                                                    text = "已专注 ${formatFocusDurationShort(task.totalFocusSeconds)}",
+                                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) {
+                                                        "已专注 ${formatFocusDurationShort(task.totalFocusSeconds)}"
+                                                    } else {
+                                                        "Focused ${formatFocusDurationShort(task.totalFocusSeconds)}"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     fontWeight = FontWeight.SemiBold
@@ -544,15 +551,20 @@ fun TaskDetailSheet(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Column {
+                                                val isZh = AppLocaleManager.isChinese(LocalContext.current)
                                                 Text(
-                                                    text = "开启专注计时 / 番茄钟",
+                                                    text = if (isZh) "开启专注计时 / 番茄钟" else "Start Focus Timer",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 if (task.totalFocusSeconds > 0L) {
                                                     Text(
-                                                        text = "累计已专注 ${formatFocusDurationShort(task.totalFocusSeconds)}",
+                                                        text = if (isZh) {
+                                                            "累计已专注 ${formatFocusDurationShort(task.totalFocusSeconds)}"
+                                                        } else {
+                                                            "Total focused: ${formatFocusDurationShort(task.totalFocusSeconds)}"
+                                                        },
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
@@ -567,7 +579,7 @@ fun TaskDetailSheet(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = Icons.Default.PlayArrow,
-                                                    contentDescription = "开始专注",
+                                                    contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "开始专注" else "Start focus",
                                                     tint = MaterialTheme.colorScheme.onPrimary,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -620,7 +632,7 @@ fun TaskDetailSheet(
                             if (components.isNotEmpty() || onAddComponent != null) {
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "扩展组件",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) "扩展组件" else "Components",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -782,20 +794,21 @@ fun TaskDetailSheet(
                                                 strokeWidth = 2.dp
                                             )
                                             Text(
-                                                text = "拆解中…",
+                                                text = if (AppLocaleManager.isChinese(LocalContext.current)) "拆解中…" else "Splitting…",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = themeColor
                                             )
                                         } else {
+                                            val isZh = AppLocaleManager.isChinese(LocalContext.current)
                                             Icon(
                                                 imageVector = Icons.Filled.AISparkle,
-                                                contentDescription = "AI 拆解子任务",
+                                                contentDescription = if (isZh) "AI 拆解子任务" else "AI Subtasks",
                                                 tint = themeColor,
                                                 modifier = Modifier.size(15.dp)
                                             )
                                             Text(
-                                                text = "AI 拆解",
+                                                text = if (isZh) "AI 拆解" else "AI Split",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = themeColor
@@ -807,7 +820,11 @@ fun TaskDetailSheet(
 
                             if (localSubTasks.isNotEmpty()) {
                                 Text(
-                                    text = "点圆圈完成 · 点文字修改 · 按住右侧手柄排序",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) {
+                                        "点圆圈完成 · 点文字修改 · 按住右侧手柄排序"
+                                    } else {
+                                        "Tap circle to complete · Tap text to edit · Drag handle to reorder"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = extendedColors.textTertiary.copy(alpha = 0.85f),
                                     modifier = Modifier.padding(top = 4.dp)
@@ -1170,14 +1187,15 @@ private fun TimeColumn(
                 color = if (isUrgent) extendedColors.deadlineUrgent else extendedColors.textTertiary
             )
         }
+        val displayLocale = AppLocaleManager.displayLocale(LocalContext.current)
         Text(
-            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(time)),
+            text = SimpleDateFormat("HH:mm", displayLocale).format(Date(time)),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = if (isUrgent) extendedColors.deadlineUrgent else extendedColors.textPrimary
         )
         Text(
-            text = SimpleDateFormat("MM/dd EEE", Locale.getDefault()).format(Date(time)),
+            text = SimpleDateFormat("MM/dd EEE", displayLocale).format(Date(time)),
             style = MaterialTheme.typography.bodySmall,
             color = if (isUrgent) extendedColors.deadlineUrgent else extendedColors.textTertiary
         )
@@ -1233,7 +1251,7 @@ private fun CompactReminderRow(
                 }
 
                 val label = getReminderLabel(reminder, startTime, deadline)
-                val timeStr = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(reminder.triggerAt))
+                val timeStr = SimpleDateFormat("MM/dd HH:mm", AppLocaleManager.displayLocale(LocalContext.current)).format(Date(reminder.triggerAt))
 
                 Surface(
                     color = bgColor,
@@ -1444,7 +1462,7 @@ private fun SubTaskItem(
                             ) {
                                 Icon(
                                     Icons.Default.Check,
-                                    contentDescription = "标记未完成",
+                                    contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "标记未完成" else "Mark incomplete",
                                     tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1494,7 +1512,7 @@ private fun SubTaskItem(
                             )
                             if (editingValue.text.isEmpty()) {
                                 Text(
-                                    text = "输入子任务内容…",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) "输入子任务内容…" else "Enter subtask…",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = extendedColors.textTertiary.copy(alpha = 0.5f)
                                 )
@@ -1510,7 +1528,7 @@ private fun SubTaskItem(
                         ) {
                             Icon(
                                 Icons.Default.Check,
-                                contentDescription = "保存修改",
+                                contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "保存修改" else "Save",
                                 tint = if (editingValue.text.isNotBlank()) themeColor else extendedColors.textTertiary.copy(alpha = 0.35f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -1522,7 +1540,7 @@ private fun SubTaskItem(
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "取消修改",
+                                contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "取消修改" else "Cancel",
                                 tint = extendedColors.textTertiary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1595,7 +1613,7 @@ private fun SubTaskItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DragHandle,
-                                contentDescription = "拖拽排序",
+                                contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "拖拽排序" else "Drag to reorder",
                                 tint = when {
                                     isDragging -> themeColor
                                     canReorder -> extendedColors.textTertiary.copy(alpha = 0.65f)

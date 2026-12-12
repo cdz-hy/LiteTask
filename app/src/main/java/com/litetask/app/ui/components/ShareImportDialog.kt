@@ -31,6 +31,7 @@ import com.litetask.app.data.model.AccessPassData
 import com.litetask.app.data.model.LinkAndPassSupport
 import com.litetask.app.data.model.LinkBookmarkData
 import com.litetask.app.data.model.Task
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.IncomingSharePayload
 import com.litetask.app.util.ShareIntentParser
 
@@ -64,6 +65,7 @@ fun ShareImportDialog(
     ) -> Unit
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     var editedText by remember(payload) { mutableStateOf(payload.combinedText) }
     var taskQuery by remember { mutableStateOf("") }
 
@@ -131,13 +133,13 @@ fun ShareImportDialog(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "保存到 LiteTask",
+                            text = if (isZh) "保存到 LiteTask" else "Save to LiteTask",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     IconButton(onClick = onDismiss, enabled = !isBusy) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                        Icon(Icons.Default.Close, contentDescription = if (isZh) "关闭" else "Close")
                     }
                 }
 
@@ -150,8 +152,8 @@ fun ShareImportDialog(
                     OutlinedTextField(
                         value = editedText,
                         onValueChange = { editedText = it },
-                        label = { Text("分享内容 / 补充指令") },
-                        placeholder = { Text("可补充截止时间或需求，例如：明晚8点前完成") },
+                        label = { Text(if (isZh) "分享内容 / 补充指令" else "Shared Content / Instructions") },
+                        placeholder = { Text(if (isZh) "可补充截止时间或需求，例如：明晚8点前完成" else "Add a deadline or note (e.g., finish by 8 PM tomorrow)") },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
@@ -169,7 +171,7 @@ fun ShareImportDialog(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "已自动提取组件预览",
+                                    text = if (isZh) "已自动提取组件预览" else "Detected Components",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
@@ -242,7 +244,7 @@ fun ShareImportDialog(
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("AI 创建任务", maxLines = 1)
+                            Text(if (isZh) "AI 创建任务" else "AI Create", maxLines = 1)
                         }
 
                         OutlinedButton(
@@ -259,21 +261,21 @@ fun ShareImportDialog(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("手动带入新建", maxLines = 1)
+                            Text(if (isZh) "手动带入新建" else "New Manually", maxLines = 1)
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                     Text(
-                        text = "或直接挂载到已有待办",
+                        text = if (isZh) "或直接挂载到已有待办" else "Or Attach to Existing Task",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     if (activeTasks.isEmpty()) {
                         Text(
-                            text = "暂无未完成的待办任务，可使用上方按钮新建任务",
+                            text = if (isZh) "暂无未完成的待办任务，可使用上方按钮新建任务" else "No active tasks yet — create one above",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -281,7 +283,7 @@ fun ShareImportDialog(
                         OutlinedTextField(
                             value = taskQuery,
                             onValueChange = { taskQuery = it },
-                            placeholder = { Text("搜索现有待办标题...") },
+                            placeholder = { Text(if (isZh) "搜索现有待办标题..." else "Search existing tasks...") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -321,7 +323,7 @@ fun ShareImportDialog(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "挂载",
+                                            text = if (isZh) "挂载" else "Attach",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold

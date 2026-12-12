@@ -64,12 +64,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.litetask.app.data.model.Task
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.FocusMode
 import com.litetask.app.util.FocusStatus
 import com.litetask.app.util.FocusTimerState
@@ -83,21 +85,22 @@ fun formatFocusClock(totalSeconds: Long): String {
     val mins = (safe % 3600L) / 60L
     val secs = safe % 60L
     return if (hours > 0L) {
-        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, mins, secs)
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, mins, secs)
     } else {
-        String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
+        String.format(Locale.ROOT, "%02d:%02d", mins, secs)
     }
 }
 
 fun formatFocusDurationShort(totalSeconds: Long): String {
     val safe = totalSeconds.coerceAtLeast(0L)
-    if (safe < 60L) return "${safe}秒"
+    val isZh = AppLocaleManager.isChinese()
+    if (safe < 60L) return if (isZh) "${safe}秒" else "${safe}s"
     val hours = safe / 3600L
     val mins = (safe % 3600L) / 60L
     return when {
-        hours > 0L && mins > 0L -> "${hours}小时${mins}分钟"
-        hours > 0L -> "${hours}小时"
-        else -> "${mins}分钟"
+        hours > 0L && mins > 0L -> if (isZh) "${hours}小时${mins}分钟" else "${hours}h ${mins}m"
+        hours > 0L -> if (isZh) "${hours}小时" else "${hours}h"
+        else -> if (isZh) "${mins}分钟" else "${mins}m"
     }
 }
 
@@ -115,6 +118,7 @@ fun FocusTimerSheet(
     onAbandon: () -> Unit,
     onResetToIdle: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var selectedMode by remember(timerState.status) {
         mutableStateOf(
             if (timerState.status == FocusStatus.IDLE) FocusMode.POMODORO else timerState.mode
@@ -124,8 +128,8 @@ fun FocusTimerSheet(
 
     val displayMode = if (timerState.status == FocusStatus.IDLE) selectedMode else timerState.mode
     val displayTitle = when (timerState.status) {
-        FocusStatus.IDLE -> targetTask?.title ?: "自由专注"
-        else -> timerState.taskTitle.ifBlank { "自由专注" }
+        FocusStatus.IDLE -> targetTask?.title ?: if (isZh) "自由专注" else "Free Focus"
+        else -> timerState.taskTitle.ifBlank { if (isZh) "自由专注" else "Free Focus" }
     }
 
     val ringProgressTarget = when (timerState.status) {
@@ -189,7 +193,7 @@ fun FocusTimerSheet(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "专注计时",
+                            text = if (isZh) "专注计时" else "Focus Timer",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -209,7 +213,7 @@ fun FocusTimerSheet(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "已累计 ${formatFocusDurationShort(targetTask.totalFocusSeconds)}",
+                            text = if (isZh) "已累计 ${formatFocusDurationShort(targetTask.totalFocusSeconds)}" else "Total ${formatFocusDurationShort(targetTask.totalFocusSeconds)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -229,14 +233,14 @@ fun FocusTimerSheet(
                             onClick = { selectedMode = FocusMode.POMODORO },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                         ) {
-                            Text("番茄钟")
+                            Text(if (isZh) "番茄钟" else "Pomodoro")
                         }
                         SegmentedButton(
                             selected = selectedMode == FocusMode.STOPWATCH,
                             onClick = { selectedMode = FocusMode.STOPWATCH },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                         ) {
-                            Text("正向计时")
+                            Text(if (isZh) "正向计时" else "Stopwatch")
                         }
                     }
 
@@ -250,7 +254,7 @@ fun FocusTimerSheet(
                                 FilterChip(
                                     selected = selectedMinutes == minutes,
                                     onClick = { selectedMinutes = minutes },
-                                    label = { Text("${minutes}分钟") }
+                                    label = { Text(if (isZh) "${minutes}分钟" else "${minutes}m") }
                                 )
                             }
                         }
@@ -307,14 +311,18 @@ fun FocusTimerSheet(
                     }
 
                     val subStatusText = when (timerState.status) {
-                        FocusStatus.IDLE -> if (displayMode == FocusMode.POMODORO) "准备开始" else "自由记录专注"
-                        FocusStatus.RUNNING -> if (displayMode == FocusMode.POMODORO) {
-                            "已专注 ${formatFocusClock(timerState.elapsedSeconds)}"
+                        FocusStatus.IDLE -> if (displayMode == FocusMode.POMODORO) {
+                            if (isZh) "准备开始" else "Ready to Start"
                         } else {
-                            "专注计时中"
+                            if (isZh) "自由记录专注" else "Free Stopwatch"
                         }
-                        FocusStatus.PAUSED -> "已暂停 · ${formatFocusClock(timerState.elapsedSeconds)}"
-                        FocusStatus.FINISHED -> "专注完成！+${formatFocusDurationShort(timerState.plannedSeconds)}"
+                        FocusStatus.RUNNING -> if (displayMode == FocusMode.POMODORO) {
+                            if (isZh) "已专注 ${formatFocusClock(timerState.elapsedSeconds)}" else "Focused ${formatFocusClock(timerState.elapsedSeconds)}"
+                        } else {
+                            if (isZh) "专注计时中" else "Focusing"
+                        }
+                        FocusStatus.PAUSED -> if (isZh) "已暂停 · ${formatFocusClock(timerState.elapsedSeconds)}" else "Paused · ${formatFocusClock(timerState.elapsedSeconds)}"
+                        FocusStatus.FINISHED -> if (isZh) "专注完成！+${formatFocusDurationShort(timerState.plannedSeconds)}" else "Session Complete! +${formatFocusDurationShort(timerState.plannedSeconds)}"
                     }
 
                     Text(
@@ -352,7 +360,7 @@ fun FocusTimerSheet(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("开始专注", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(if (isZh) "开始专注" else "Start Focus", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -370,7 +378,7 @@ fun FocusTimerSheet(
                         ) {
                             Icon(Icons.Rounded.Pause, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("暂停")
+                            Text(if (isZh) "暂停" else "Pause")
                         }
                         OutlinedButton(
                             onClick = onFinishAndSave,
@@ -381,7 +389,7 @@ fun FocusTimerSheet(
                         ) {
                             Icon(Icons.Rounded.Stop, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("完成并保存")
+                            Text(if (isZh) "完成并保存" else "Finish & Save")
                         }
                     }
                 }
@@ -404,7 +412,7 @@ fun FocusTimerSheet(
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("继续")
+                                Text(if (isZh) "继续" else "Resume")
                             }
                             FilledTonalButton(
                                 onClick = onFinishAndSave,
@@ -415,7 +423,7 @@ fun FocusTimerSheet(
                             ) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("完成保存")
+                                Text(if (isZh) "完成保存" else "Save")
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -425,7 +433,7 @@ fun FocusTimerSheet(
                         ) {
                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("放弃本次专注")
+                            Text(if (isZh) "放弃本次专注" else "Discard Session")
                         }
                     }
                 }
@@ -445,7 +453,7 @@ fun FocusTimerSheet(
                                 .height(50.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("完成收起")
+                            Text(if (isZh) "完成收起" else "Done")
                         }
                         Button(
                             onClick = {
@@ -463,7 +471,7 @@ fun FocusTimerSheet(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("再来一轮")
+                            Text(if (isZh) "再来一轮" else "Another Round")
                         }
                     }
                 }
@@ -535,8 +543,9 @@ fun ActiveFocusBanner(
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                val isZhBar = AppLocaleManager.isChinese(LocalContext.current)
                 Text(
-                    text = timerState.taskTitle.ifBlank { "自由专注" },
+                    text = timerState.taskTitle.ifBlank { if (isZhBar) "自由专注" else "Free Focus" },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = contentColor,
@@ -545,9 +554,13 @@ fun ActiveFocusBanner(
                 )
                 Text(
                     text = when (timerState.status) {
-                        FocusStatus.FINISHED -> "番茄钟已完成！点击查看"
-                        FocusStatus.PAUSED -> "已暂停 · 点击继续"
-                        else -> if (timerState.mode == FocusMode.POMODORO) "番茄专注中" else "正向计时中"
+                        FocusStatus.FINISHED -> if (isZhBar) "番茄钟已完成！点击查看" else "Pomodoro complete! Tap to view"
+                        FocusStatus.PAUSED -> if (isZhBar) "已暂停 · 点击继续" else "Paused · Tap to resume"
+                        else -> if (timerState.mode == FocusMode.POMODORO) {
+                            if (isZhBar) "番茄专注中" else "Pomodoro running"
+                        } else {
+                            if (isZhBar) "正向计时中" else "Stopwatch running"
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.8f)
@@ -578,7 +591,11 @@ fun ActiveFocusBanner(
                         } else {
                             Icons.Rounded.PlayArrow
                         },
-                        contentDescription = if (timerState.status == FocusStatus.RUNNING) "暂停" else "继续",
+                        contentDescription = if (timerState.status == FocusStatus.RUNNING) {
+                            if (AppLocaleManager.isChinese(LocalContext.current)) "暂停" else "Pause"
+                        } else {
+                            if (AppLocaleManager.isChinese(LocalContext.current)) "继续" else "Resume"
+                        },
                         tint = contentColor,
                         modifier = Modifier.size(20.dp)
                     )
@@ -590,7 +607,7 @@ fun ActiveFocusBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "关闭",
+                        contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "关闭" else "Close",
                         tint = contentColor,
                         modifier = Modifier.size(18.dp)
                     )

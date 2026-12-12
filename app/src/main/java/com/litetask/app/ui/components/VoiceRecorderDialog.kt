@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.litetask.app.R
+import com.litetask.app.util.AppLocaleManager
 import java.util.Locale
 
 @Composable
@@ -119,7 +120,7 @@ fun VoiceRecorderDialog(
                             text = when (state) {
                                 "Listening" -> stringResource(R.string.voice_listening)
                                 "Recognizing" -> stringResource(R.string.voice_recognizing)
-                                "Finalizing" -> "正在整理完整识别..."
+                                "Finalizing" -> if (AppLocaleManager.isChinese(LocalContext.current)) "正在整理完整识别..." else "Finalizing transcript..."
                                 "Analyzing" -> stringResource(R.string.voice_analyzing)
                                 else -> stringResource(R.string.voice_result)
                             },
@@ -208,7 +209,7 @@ fun VoiceRecorderDialog(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "正在整句识别并优化标点",
+                                        text = if (AppLocaleManager.isChinese(LocalContext.current)) "正在整句识别并优化标点" else "Finalizing sentence & punctuation",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -382,7 +383,7 @@ fun VoiceRecorderDialog(
                                     .height(48.dp),
                                 shape = CircleShape
                             ) {
-                                Text("取消分析")
+                                Text(if (AppLocaleManager.isChinese(LocalContext.current)) "取消分析" else "Cancel Analysis")
                             }
                         }
                         
@@ -395,7 +396,7 @@ fun VoiceRecorderDialog(
                                     .height(48.dp),
                                 shape = CircleShape
                             ) {
-                                Text("取消识别")
+                                Text(if (AppLocaleManager.isChinese(LocalContext.current)) "取消识别" else "Cancel")
                             }
                         }
 
@@ -553,7 +554,7 @@ fun VoiceBar(index: Int, primaryAccent: Color) {
 private fun formatDuration(millis: Long): String {
     val seconds = (millis / 1000) % 60
     val minutes = (millis / 1000) / 60
-    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    return String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
 }
 
 @Preview(showBackground = true)
@@ -572,8 +573,8 @@ fun PreviewRecorderListening() {
 fun PreviewRecorderResult() {
     VoiceRecorderDialog(
         onDismiss = {},
-        recognizedText = "明天下午三点开会讨论项目进度",
+        recognizedText = "Meeting tomorrow at 3 PM to discuss project progress",
         isRecording = false,
-        speechSourceName = "讯飞语音转写"
+        speechSourceName = "Xunfei ASR"
     )
 }
