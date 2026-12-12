@@ -35,6 +35,7 @@ import com.litetask.app.R
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskDetailComposite
 import com.litetask.app.ui.theme.LocalExtendedColors
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -199,11 +200,12 @@ fun GanttFullscreenView(
                     val isToday = dayCal.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) &&
                                  dayCal.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
                     
-                    val dateStr = SimpleDateFormat("M/d", Locale.getDefault()).format(dayCal.time)
+                    val displayLocale = AppLocaleManager.displayLocale(context)
+                    val dateStr = SimpleDateFormat("M/d", displayLocale).format(dayCal.time)
                     val dayLabel = when {
                         isToday -> stringResource(R.string.today)
-                        viewMode == GanttViewMode.TODAY -> SimpleDateFormat("EEEE", Locale.getDefault()).format(dayCal.time)
-                        else -> SimpleDateFormat("EEE", Locale.getDefault()).format(dayCal.time)
+                        viewMode == GanttViewMode.TODAY -> SimpleDateFormat("EEEE", displayLocale).format(dayCal.time)
+                        else -> SimpleDateFormat("EEE", displayLocale).format(dayCal.time)
                     }
                     
                     Box(

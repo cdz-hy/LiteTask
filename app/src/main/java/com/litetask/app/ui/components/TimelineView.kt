@@ -51,6 +51,9 @@ import com.litetask.app.data.model.Category
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.litetask.app.data.model.ComponentType
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
@@ -522,7 +525,7 @@ fun HtmlStyleTaskCard(
                             if (isPinned && !isDone) {
                                 Icon(
                                     imageVector = Icons.Default.PushPin,
-                                    contentDescription = "已置顶",
+                                    contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "已置顶" else "Pinned",
                                     tint = animatedPrimaryColor,
                                     modifier = Modifier.size(15.dp).rotate(45f)
                                 )
@@ -532,7 +535,7 @@ fun HtmlStyleTaskCard(
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
-                                    text = category?.name ?: getTaskTypeName(task.type),
+                                    text = category?.displayName(AppLocaleManager.isChinese(LocalContext.current)) ?: getTaskTypeName(task.type),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
@@ -885,7 +888,7 @@ fun ActionIcon(
 @Composable
 private fun getTaskTypeName(type: TaskType, category: Category? = null): String {
     if (category != null) {
-        return category.name
+        return category.displayName(AppLocaleManager.isChinese(LocalContext.current))
     }
     return when (type) {
         TaskType.WORK -> stringResource(R.string.task_type_work)
@@ -896,8 +899,9 @@ private fun getTaskTypeName(type: TaskType, category: Category? = null): String 
 }
 
 private fun formatSmartTime(start: Long, end: Long): String {
-    val sdfDate = SimpleDateFormat("MM/dd", Locale.getDefault())
-    val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val locale = AppLocaleManager.displayLocale()
+    val sdfDate = SimpleDateFormat("MM/dd", locale)
+    val sdfTime = SimpleDateFormat("HH:mm", locale)
 
     val startStr = "${sdfDate.format(Date(start))} ${sdfTime.format(Date(start))}"
     val endStr = if (end > 0 && end < Long.MAX_VALUE) {

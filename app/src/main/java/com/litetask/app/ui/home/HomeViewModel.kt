@@ -21,6 +21,7 @@ import com.litetask.app.data.model.TempComponentIdGenerator
 import com.litetask.app.data.model.toEntity
 import com.litetask.app.data.model.toTaskComponentsSafe
 import com.litetask.app.data.repository.CategoryRepository
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.AttachmentStorageHelper
 import com.litetask.app.util.ShareIntentParser
 import com.litetask.app.widget.WidgetUpdateHelper
@@ -208,6 +209,13 @@ class HomeViewModel @Inject constructor(
             preferenceManager.isTimelineSearchBarVisible()
         )
 
+    val defaultFabAction: StateFlow<String> = preferenceManager.defaultFabActionFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            preferenceManager.getDefaultFabAction()
+        )
+
     val frequentLocations: StateFlow<List<com.litetask.app.data.model.UserLocationEntity>> =
         userLocationDao.getAllLocationsFlow()
             .map { list ->
@@ -287,7 +295,7 @@ class HomeViewModel @Inject constructor(
     suspend fun resolveCurrentOriginOption(): com.litetask.app.ui.components.OriginOption? {
         val loc = locationProvider.getCurrentLocation() ?: return null
         return com.litetask.app.ui.components.OriginOption(
-            name = "当前定位",
+            name = if (AppLocaleManager.isChinese()) "当前定位" else "Current Location",
             lat = loc.latitude,
             lng = loc.longitude
         )
@@ -300,7 +308,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val added = taskRepository.addAndScheduleReminder(taskId, triggerAtMillis, label)
             withContext(Dispatchers.Main) {
-                val msg = if (added) "已设置出发提醒" else "已有相近时间的提醒，或任务已失效"
+                val isZh = AppLocaleManager.isChinese()
+                val msg = if (added) {
+                    if (isZh) "已设置出发提醒" else "Departure reminder set"
+                } else {
+                    if (isZh) "已有相近时间的提醒，或任务已失效" else "A nearby reminder already exists or task is inactive"
+                }
                 android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -337,7 +350,11 @@ class HomeViewModel @Inject constructor(
     private suspend fun resolveDefaultOriginBias(): OriginBias? {
         val cached = locationProvider.getCachedLocationOnly()
         if (cached != null) {
-            return OriginBias("当前定位", cached.longitude, cached.latitude)
+            return OriginBias(
+                if (AppLocaleManager.isChinese()) "当前定位" else "Current Location",
+                cached.longitude,
+                cached.latitude
+            )
         }
         val topSaved = withContext(Dispatchers.IO) {
             com.litetask.app.data.ai.AIAgentAssistant.selectFallbackOriginLocation(
@@ -722,13 +739,13 @@ class HomeViewModel @Inject constructor(
                     if (placeholderId > 0) {
                         scheduleAdviceDao.updateGenerationStatus(placeholderId, "FAILED")
                     }
-                    val errorMsg = e.message ?: "生成失败"
+                    val errorMsg = e.message ?: if (AppLocaleManager.isChinese()) "生成失败" else "Generation failed"
                     _uiState.update {
                         it.copy(
                             isGeneratingScheduleAdvice = false,
                             currentAdvice = it.currentAdvice ?: fallbackAdvice,
                             scheduleAdviceError = errorMsg,
-                            scheduleAdviceLogs = it.scheduleAdviceLogs + "生成失败: $errorMsg"
+                            scheduleAdviceLogs = it.scheduleAdviceLogs + if (AppLocaleManager.isChinese()) "生成失败: $errorMsg" else "Failed: $errorMsg"
                         )
                     }
                 }
@@ -746,13 +763,13 @@ class HomeViewModel @Inject constructor(
                     try { scheduleAdviceDao.updateGenerationStatus(placeholderId, "FAILED") } catch (_: Exception) {}
                 }
             }
-            val errorMsg = e.message ?: "未知错误"
+            val errorMsg = e.message ?: if (AppLocaleManager.isChinese()) "未知错误" else "Unknown error"
             _uiState.update {
                 it.copy(
                     isGeneratingScheduleAdvice = false,
                     currentAdvice = it.currentAdvice ?: fallbackAdvice,
                     scheduleAdviceError = errorMsg,
-                    scheduleAdviceLogs = it.scheduleAdviceLogs + "生成失败: $errorMsg"
+                    scheduleAdviceLogs = it.scheduleAdviceLogs + if (AppLocaleManager.isChinese()) "生成失败: $errorMsg" else "Failed: $errorMsg"
                 )
             }
         }
@@ -975,29 +992,30 @@ class HomeViewModel @Inject constructor(
      */
     private fun parseSpeechError(errorMsg: String): String {
         return when {
-            // 讯飞错误码
-            errorMsg.contains("App ID 不存在") -> 
+            // 讯飞 / 语音识别错误码
+            errorMsg.contains("App ID 不存在") || errorMsg.contains("App ID does not exist", ignoreCase = true) ->
                 application.getString(R.string.error_speech_appid_not_exist)
-            errorMsg.contains("App ID 已被禁用") -> 
+            errorMsg.contains("App ID 已被禁用") || errorMsg.contains("App ID disabled", ignoreCase = true) ->
                 application.getString(R.string.error_speech_appid_disabled)
-            errorMsg.contains("没有实时语音转写权限") -> 
+            errorMsg.contains("没有实时语音转写权限") || errorMsg.contains("No real-time ASR permission", ignoreCase = true) ->
                 application.getString(R.string.error_speech_no_permission)
-            errorMsg.contains("签名错误") || errorMsg.contains("API Key") -> 
+            errorMsg.contains("签名错误") || errorMsg.contains("API Key") || errorMsg.contains("Signature", ignoreCase = true) ->
                 application.getString(R.string.error_speech_apikey_invalid)
-            errorMsg.contains("签名无效") -> 
+            errorMsg.contains("签名无效") || errorMsg.contains("Invalid signature", ignoreCase = true) ->
                 application.getString(R.string.error_speech_signa_invalid)
-            errorMsg.contains("时间戳过期") -> 
+            errorMsg.contains("时间戳过期") || errorMsg.contains("Timestamp expired", ignoreCase = true) ->
                 application.getString(R.string.error_speech_timestamp_expired)
-            errorMsg.contains("转写时长已用完") -> 
+            errorMsg.contains("转写时长已用完") || errorMsg.contains("quota", ignoreCase = true) || errorMsg.contains("exhausted", ignoreCase = true) ->
                 application.getString(R.string.error_speech_quota_exhausted)
-            errorMsg.contains("并发数超限") -> 
+            errorMsg.contains("并发数超限") || errorMsg.contains("concurrent", ignoreCase = true) ->
                 application.getString(R.string.error_speech_concurrent_limit)
-            errorMsg.contains("凭证未配置") -> 
+            errorMsg.contains("凭证未配置") || errorMsg.contains("not configured", ignoreCase = true) ->
                 application.getString(R.string.error_speech_not_configured)
             // 通用错误
-            errorMsg.contains("连接失败") || errorMsg.contains("网络") -> 
+            errorMsg.contains("连接失败") || errorMsg.contains("网络") ||
+                errorMsg.contains("Connection failed", ignoreCase = true) || errorMsg.contains("network", ignoreCase = true) ->
                 application.getString(R.string.error_speech_network)
-            errorMsg.contains("超时") -> 
+            errorMsg.contains("超时") || errorMsg.contains("timed out", ignoreCase = true) || errorMsg.contains("timeout", ignoreCase = true) ->
                 application.getString(R.string.error_speech_timeout)
             else -> errorMsg.ifEmpty { application.getString(R.string.error_speech_unknown) }
         }
@@ -1094,12 +1112,13 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun processVoiceCommand(text: String) {
+        val isZh = AppLocaleManager.isChinese()
         executeAiTaskAnalysis(
             sourceType = com.litetask.app.data.model.AIHistorySource.VOICE,
             rawHistoryText = text,
             promptText = text,
-            initialStatus = "正在理解您的语音...",
-            initialLogs = listOf("语音识别完成: $text")
+            initialStatus = if (isZh) "正在理解您的语音..." else "Understanding your voice...",
+            initialLogs = listOf(if (isZh) "语音识别完成: $text" else "Speech recognized: $text")
         )
     }
 
@@ -1119,7 +1138,7 @@ class HomeViewModel @Inject constructor(
             imageUris = imageUris,
             extraAttachmentUris = extraAttachmentUris,
             allAttachmentUris = allAttachmentUris,
-            initialStatus = "正在准备分析...",
+            initialStatus = if (AppLocaleManager.isChinese()) "正在准备分析..." else "Preparing analysis...",
             initialLogs = emptyList()
         )
     }
@@ -1148,7 +1167,11 @@ class HomeViewModel @Inject constructor(
                 }
                 effectiveText = if (extraNames.isNotEmpty()) {
                     val base = promptText.trim()
-                    val suffix = "（附带分享文件：${extraNames.joinToString("、")}）"
+                    val suffix = if (AppLocaleManager.isChinese()) {
+                        "（附带分享文件：${extraNames.joinToString("、")}）"
+                    } else {
+                        " (Shared files: ${extraNames.joinToString(", ")})"
+                    }
                     if (base.isEmpty()) suffix else "$base\n$suffix"
                 } else {
                     promptText
@@ -1157,7 +1180,13 @@ class HomeViewModel @Inject constructor(
                 val startLogs = if (initialLogs.isNotEmpty()) {
                     initialLogs
                 } else {
-                    listOf("文本输入: $effectiveText" + (if (imageUris.isNotEmpty()) " (含${imageUris.size}张图片)" else ""))
+                    listOf(
+                        if (AppLocaleManager.isChinese()) {
+                            "文本输入: $effectiveText" + (if (imageUris.isNotEmpty()) " (含${imageUris.size}张图片)" else "")
+                        } else {
+                            "Text input: $effectiveText" + (if (imageUris.isNotEmpty()) " (${imageUris.size} images)" else "")
+                        }
+                    )
                 }
                 _uiState.value = _uiState.value.copy(
                     isAnalyzing = true,
@@ -1268,7 +1297,8 @@ class HomeViewModel @Inject constructor(
         val hintIdx = tasks.indexOfFirst { task ->
             val hay = "${task.title} ${task.description.orEmpty()}".lowercase()
             stems.any { hay.contains(it) } ||
-                hay.contains("附件") || hay.contains("文档") || hay.contains("文件") || hay.contains("截图")
+                hay.contains("附件") || hay.contains("文档") || hay.contains("文件") || hay.contains("截图") ||
+                hay.contains("attachment") || hay.contains("document") || hay.contains("file") || hay.contains("screenshot")
         }
         return if (hintIdx >= 0) hintIdx else 0
     }
@@ -1805,10 +1835,15 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isAnalyzing = true,
-                agentStatus = "正在准备任务上下文...",
+                agentStatus = if (AppLocaleManager.isChinese()) "正在准备任务上下文..." else "Preparing task context...",
                 agentLogs = listOf(
-                    "主任务: ${task.title}" +
-                        (if (imageUris.isNotEmpty()) " (含${imageUris.size}张参考图片)" else "")
+                    if (AppLocaleManager.isChinese()) {
+                        "主任务: ${task.title}" +
+                            (if (imageUris.isNotEmpty()) " (含${imageUris.size}张参考图片)" else "")
+                    } else {
+                        "Main task: ${task.title}" +
+                            (if (imageUris.isNotEmpty()) " (${imageUris.size} reference images)" else "")
+                    }
                 ),
                 subTaskGenerationMode = mode,
                 subTaskRefinementError = null
@@ -1899,7 +1934,11 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     isAnalyzing = false,
                     showAiError = true,
-                    aiErrorMessage = "子任务生成失败: ${e.message ?: errorMessage}",
+                    aiErrorMessage = if (AppLocaleManager.isChinese()) {
+                        "子任务生成失败: ${e.message ?: errorMessage}"
+                    } else {
+                        "Subtask generation failed: ${e.message ?: errorMessage}"
+                    },
                     showSubTaskInput = false
                 )
             }
@@ -1913,7 +1952,9 @@ class HomeViewModel @Inject constructor(
         val state = _uiState.value
         val task = state.currentTask ?: return
         if (state.isRefiningSubTasks) return
-        val trimmedFeedback = feedback.trim().ifEmpty { "请重新生成一版视角更清晰的执行步骤" }
+        val trimmedFeedback = feedback.trim().ifEmpty {
+            if (AppLocaleManager.isChinese()) "请重新生成一版视角更清晰的执行步骤" else "Please regenerate clearer actionable execution steps"
+        }
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -2004,29 +2045,39 @@ class HomeViewModel @Inject constructor(
      * 解析 AI 错误信息
      */
     private fun parseAiError(errorMsg: String): String {
+        val isZh = AppLocaleManager.isChinese()
         return when {
-            errorMsg.contains("API Key 无效") -> 
+            errorMsg.contains("API Key 无效") || errorMsg.contains("Invalid API Key", ignoreCase = true) ->
                 application.getString(R.string.error_api_key_invalid)
-            errorMsg.contains("未设置 API Key") -> 
+            errorMsg.contains("未设置 API Key") || errorMsg.contains("API Key is not set", ignoreCase = true) || errorMsg.contains("API Key not configured", ignoreCase = true) ->
                 application.getString(R.string.error_api_key_not_set)
-            errorMsg.contains("权限不足") -> 
+            errorMsg.contains("权限不足") || errorMsg.contains("Insufficient permission", ignoreCase = true) ->
                 application.getString(R.string.error_api_key_permission)
-            errorMsg.contains("请求过于频繁") -> 
+            errorMsg.contains("请求过于频繁") || errorMsg.contains("Too many requests", ignoreCase = true) || errorMsg.contains("rate limit", ignoreCase = true) ->
                 application.getString(R.string.error_rate_limit)
-            errorMsg.contains("无法连接") || errorMsg.contains("网络") -> 
+            errorMsg.contains("无法连接") || errorMsg.contains("网络") ||
+                errorMsg.contains("Unable to connect", ignoreCase = true) || errorMsg.contains("network", ignoreCase = true) ->
                 application.getString(R.string.error_network)
-            errorMsg.contains("超时") -> 
+            errorMsg.contains("超时") || errorMsg.contains("timed out", ignoreCase = true) || errorMsg.contains("timeout", ignoreCase = true) ->
                 application.getString(R.string.error_timeout)
-            errorMsg.contains("未能生成有效的子任务") -> 
-                "AI 无法为该任务生成有效的子任务。请尝试：\n• 提供更详细的任务描述\n• 使用长按详细输入模式\n• 稍后重试"
-            errorMsg.contains("生成的子任务数量不足") -> 
-                "任务可能过于简单或描述不够详细。建议：\n• 确认任务是否需要拆解\n• 提供更多任务背景信息\n• 使用详细输入模式"
-            errorMsg.contains("响应格式错误") || errorMsg.contains("响应格式异常") -> 
-                "AI 响应格式异常，请稍后重试"
-            errorMsg.contains("API 错误") -> 
-                "AI 服务出现问题，请稍后重试"
-            errorMsg.contains("当前 AI 提供商不支持") -> 
-                "当前 AI 提供商不支持子任务生成功能"
+            errorMsg.contains("未能生成有效的子任务") || errorMsg.contains("No valid subtasks generated", ignoreCase = true) ->
+                if (isZh) {
+                    "AI 无法为该任务生成有效的子任务。请尝试：\n• 提供更详细的任务描述\n• 使用长按详细输入模式\n• 稍后重试"
+                } else {
+                    "AI could not generate valid subtasks. Try:\n• Providing more details\n• Using Detailed Input mode\n• Trying again later"
+                }
+            errorMsg.contains("生成的子任务数量不足") || errorMsg.contains("Not enough subtasks", ignoreCase = true) ->
+                if (isZh) {
+                    "任务可能过于简单或描述不够详细。建议：\n• 确认任务是否需要拆解\n• 提供更多任务背景信息\n• 使用详细输入模式"
+                } else {
+                    "This task may be too brief or simple. Try:\n• Checking whether breakdown is needed\n• Adding more context\n• Using Detailed Input mode"
+                }
+            errorMsg.contains("响应格式错误") || errorMsg.contains("响应格式异常") || errorMsg.contains("Invalid response format", ignoreCase = true) ->
+                if (isZh) "AI 响应格式异常，请稍后重试" else "Unexpected AI response format. Please try again."
+            errorMsg.contains("API 错误") || errorMsg.contains("API error", ignoreCase = true) ->
+                if (isZh) "AI 服务出现问题，请稍后重试" else "AI service error. Please try again later."
+            errorMsg.contains("当前 AI 提供商不支持") || errorMsg.contains("does not support", ignoreCase = true) ->
+                if (isZh) "当前 AI 提供商不支持子任务生成功能" else "The current AI provider does not support subtask generation."
             else -> errorMsg.ifEmpty { application.getString(R.string.error_ai_analysis) }
         }
     }

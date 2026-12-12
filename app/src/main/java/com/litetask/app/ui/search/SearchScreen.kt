@@ -28,6 +28,9 @@ import com.litetask.app.ui.util.ColorUtils
 import com.litetask.app.ui.components.HtmlStyleTaskCard
 import com.litetask.app.ui.components.SwipeRevealItem
 import com.litetask.app.ui.theme.LocalExtendedColors
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -151,7 +154,7 @@ fun SearchScreen(
                             FilterChip(
                                 selected = true,
                                 onClick = { viewModel.toggleCategoryFilter(categoryId) },
-                                label = { Text(category.name, fontSize = 13.sp) },
+                                label = { Text(category.displayName(AppLocaleManager.isChinese(LocalContext.current)), fontSize = 13.sp) },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.Close,
@@ -502,7 +505,7 @@ fun FilterBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "任务类型",
+                            if (AppLocaleManager.isChinese(LocalContext.current)) "任务类型" else "Categories",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -537,7 +540,7 @@ fun FilterBottomSheet(
                                 onClick = { onCategoryToggle(category.id) },
                                 label = { 
                                     Text(
-                                        category.name,
+                                        category.displayName(AppLocaleManager.isChinese(LocalContext.current)),
                                         fontSize = 14.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                     ) 
@@ -762,6 +765,6 @@ private val searchableTaskTypes = listOf(
 )
 
 private fun formatDateRange(range: Pair<Long, Long>): String {
-    val sdf = SimpleDateFormat("MM/dd", Locale.getDefault())
+    val sdf = SimpleDateFormat("MM/dd", AppLocaleManager.displayLocale())
     return "${sdf.format(Date(range.first))} - ${sdf.format(Date(range.second))}"
 }

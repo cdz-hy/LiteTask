@@ -20,11 +20,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 统一的 Agent 思考过程可视化组件
@@ -121,7 +123,9 @@ fun AgentThinkingOverlay(
 
                 // 2. 当前状态
                 Text(
-                    text = status.ifBlank { "智能助手正在思考中..." },
+                    text = status.ifBlank {
+                        if (AppLocaleManager.isChinese(LocalContext.current)) "智能助手正在思考中..." else "Assistant is thinking..."
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.ExtraBold,

@@ -43,6 +43,9 @@ import com.litetask.app.data.model.TaskType
 import com.litetask.app.data.model.Category
 import com.litetask.app.ui.util.ColorUtils
 import com.litetask.app.ui.theme.LocalExtendedColors
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
@@ -167,14 +170,23 @@ fun GanttView(
                 .fillMaxWidth()
         ) {
             if (visibleTasks.isEmpty()) {
+                val isZh = AppLocaleManager.isChinese(LocalContext.current)
                 Column(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     EmptyStateView(
                         icon = Icons.Default.DateRange,
-                        title = if (hasActiveFilter) "该分类下暂无日程" else stringResource(R.string.no_tasks_yet),
-                        subtitle = if (hasActiveFilter) "可点击上方高亮图例或下方按钮恢复全部任务" else stringResource(R.string.no_tasks_hint)
+                        title = if (hasActiveFilter) {
+                            if (isZh) "该分类下暂无日程" else "No tasks in this category"
+                        } else {
+                            stringResource(R.string.no_tasks_yet)
+                        },
+                        subtitle = if (hasActiveFilter) {
+                            if (isZh) "可点击上方高亮图例或下方按钮恢复全部任务" else "Tap the highlighted legend above or button below to show all tasks"
+                        } else {
+                            stringResource(R.string.no_tasks_hint)
+                        }
                     )
                     if (hasActiveFilter) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -184,7 +196,7 @@ fun GanttView(
                                 selectedFallbackType = null
                             }
                         ) {
-                            Text("显示全部分类")
+                            Text(if (isZh) "显示全部分类" else "Show All Categories")
                         }
                     }
                 }
@@ -216,11 +228,12 @@ fun GanttView(
                             val isToday = dayCal.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) &&
                                          dayCal.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
                             
-                            val dateStr = SimpleDateFormat("M/d", Locale.getDefault()).format(dayCal.time)
+                            val displayLocale = AppLocaleManager.displayLocale(LocalContext.current)
+                            val dateStr = SimpleDateFormat("M/d", displayLocale).format(dayCal.time)
                             val dayLabel = when {
                                 isToday -> stringResource(R.string.today)
-                                viewMode == GanttViewMode.TODAY -> SimpleDateFormat("EEEE", Locale.getDefault()).format(dayCal.time)
-                                else -> SimpleDateFormat("EEE", Locale.getDefault()).format(dayCal.time)
+                                viewMode == GanttViewMode.TODAY -> SimpleDateFormat("EEEE", displayLocale).format(dayCal.time)
+                                else -> SimpleDateFormat("EEE", displayLocale).format(dayCal.time)
                             }
                             
                             Box(
@@ -443,7 +456,7 @@ fun GanttHeader(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "全屏",
+                            text = if (AppLocaleManager.isChinese(LocalContext.current)) "全屏" else "Full",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -466,7 +479,7 @@ fun GanttHeader(
                     val isSelected = selectedCategoryId == category.id
                     LegendItem(
                         color = ColorUtils.parseColor(category.colorHex),
-                        label = category.name,
+                        label = category.displayName(AppLocaleManager.isChinese(LocalContext.current)),
                         selected = isSelected,
                         isFilterActive = hasActiveFilter,
                         onClick = onSelectCategory?.let { cb -> { cb(category.id) } }
@@ -1146,10 +1159,10 @@ private fun formatCompactTaskTimeRange(start: Long, end: Long): String {
         startCal.get(Calendar.DAY_OF_YEAR) == endCal.get(Calendar.DAY_OF_YEAR)
 
     return if (sameDay) {
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("HH:mm", AppLocaleManager.displayLocale())
         "${timeFormat.format(Date(start))}-${timeFormat.format(Date(end))}"
     } else {
-        val dateFormat = SimpleDateFormat("M/d", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("M/d", AppLocaleManager.displayLocale())
         "${dateFormat.format(Date(start))}-${dateFormat.format(Date(end))}"
     }
 }
@@ -1161,8 +1174,9 @@ private fun formatTaskTimeRange(start: Long, end: Long): String {
     val sameDay = startCal.get(Calendar.YEAR) == endCal.get(Calendar.YEAR) &&
                   startCal.get(Calendar.DAY_OF_YEAR) == endCal.get(Calendar.DAY_OF_YEAR)
                   
-    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-    val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+    val locale = AppLocaleManager.displayLocale()
+    val timeFormat = SimpleDateFormat("HH:mm", locale)
+    val dateFormat = SimpleDateFormat("MM/dd HH:mm", locale)
     
     return if (sameDay) {
         "${timeFormat.format(Date(start))} - ${timeFormat.format(Date(end))}"
@@ -1182,7 +1196,7 @@ fun GanttViewPreview() {
         TaskDetailComposite(
             task = Task(
                 id = 1,
-                title = "软件工程大作业 (含子任务)",
+                title = "Course Project (w/ Subtasks)",
                 type = TaskType.STUDY,
                 startTime = now - 3600000,
                 deadline = now + 86400000 // Cross day
@@ -1197,7 +1211,7 @@ fun GanttViewPreview() {
         TaskDetailComposite(
             task = Task(
                 id = 2,
-                title = "前端界面开发",
+                title = "Frontend UI Dev",
                 type = TaskType.WORK,
                 startTime = now + 7200000,
                 deadline = now + 18000000
@@ -1209,7 +1223,7 @@ fun GanttViewPreview() {
         TaskDetailComposite(
             task = Task(
                 id = 3,
-                title = "已完成任务",
+                title = "Completed Task",
                 type = TaskType.LIFE,
                 startTime = now + 3600000,
                 deadline = now + 7200000,

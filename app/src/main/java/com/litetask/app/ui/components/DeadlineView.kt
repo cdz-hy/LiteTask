@@ -44,6 +44,9 @@ import com.litetask.app.ui.search.SearchViewModel
 import com.litetask.app.ui.theme.LiteTaskColors
 import com.litetask.app.ui.theme.LocalExtendedColors
 import com.litetask.app.ui.util.ColorUtils
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -110,7 +113,7 @@ fun DeadlineView(
                     item(key = "overdue_header") {
                         Box(modifier = Modifier.animateItemPlacement()) {
                             DeadlineSectionHeader(
-                                title = "已逾期待处理",
+                                title = if (AppLocaleManager.isChinese(LocalContext.current)) "已逾期待处理" else "Overdue",
                                 count = overdueTasks.size,
                                 color = MaterialTheme.colorScheme.error,
                                 expanded = overdueExpanded,
@@ -287,16 +290,17 @@ fun DeadlineSectionHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
         )
         if (expanded != null && onToggleExpand != null) {
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (expanded) "收起" else "展开",
+                text = if (expanded) (if (isZh) "收起" else "Collapse") else (if (isZh) "展开" else "Expand"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.width(2.dp))
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "收起" else "展开",
+                contentDescription = if (expanded) (if (isZh) "收起" else "Collapse") else (if (isZh) "展开" else "Expand"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -326,8 +330,8 @@ fun DeadlineTaskItem(
     val daysLeft = effectiveDiff.toDouble() / (1000 * 60 * 60 * 24)
 
     val timeDisplay = when {
-        hoursLeft < 48 -> String.format("%.1f", hoursLeft)
-        daysLeft < 100 -> String.format("%.1f", daysLeft)
+        hoursLeft < 48 -> String.format(Locale.ROOT, "%.1f", hoursLeft)
+        daysLeft < 100 -> String.format(Locale.ROOT, "%.1f", daysLeft)
         else -> daysLeft.roundToInt().toString()
     }
     val numberFontSize = when {
@@ -411,7 +415,7 @@ fun DeadlineTaskItem(
                     ) {
                         if (isOverdue) {
                             Text(
-                                text = "已超",
+                                text = if (AppLocaleManager.isChinese(LocalContext.current)) "已超" else "Overdue",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -563,7 +567,7 @@ private fun getTaskColor(type: TaskType, category: Category? = null): Color {
 @Composable
 private fun getTaskTypeName(type: TaskType, category: Category? = null): String {
     if (category != null) {
-        return category.name
+        return category.displayName(AppLocaleManager.isChinese(LocalContext.current))
     }
     return when (type) {
         TaskType.WORK -> stringResource(R.string.task_type_work)
@@ -574,5 +578,5 @@ private fun getTaskTypeName(type: TaskType, category: Category? = null): String 
 }
 
 private fun formatDeadline(timestamp: Long): String {
-    return SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(timestamp)
+    return SimpleDateFormat("MM/dd HH:mm", AppLocaleManager.displayLocale()).format(timestamp)
 }
