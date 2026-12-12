@@ -16,7 +16,9 @@ import com.litetask.app.MainActivity
 import com.litetask.app.R
 import com.litetask.app.data.local.AppDatabase
 import com.litetask.app.data.local.PreferenceManager
+import com.litetask.app.data.model.displayName
 import com.litetask.app.reminder.NotificationHelper
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
@@ -163,17 +165,19 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     }
 
     private fun resolveFilterLabel(context: Context, appWidgetId: Int): String {
+        val locCtx = AppLocaleManager.localizedContext(context)
+        val isZh = AppLocaleManager.isChinese(locCtx)
         val prefs = PreferenceManager(context.applicationContext)
         val filter = prefs.getWidgetFilter(appWidgetId)
         return when {
-            filter == PreferenceManager.WIDGET_FILTER_ALL -> context.getString(R.string.widget_filter_all)
-            filter == PreferenceManager.WIDGET_FILTER_TODAY -> context.getString(R.string.widget_filter_today)
+            filter == PreferenceManager.WIDGET_FILTER_ALL -> locCtx.getString(R.string.widget_filter_all)
+            filter == PreferenceManager.WIDGET_FILTER_TODAY -> locCtx.getString(R.string.widget_filter_today)
             filter.startsWith(PreferenceManager.WIDGET_FILTER_CAT_PREFIX) -> {
                 val catId = filter.removePrefix(PreferenceManager.WIDGET_FILTER_CAT_PREFIX).toLongOrNull()
                 val categoryName = if (catId != null) {
                     runBlocking(Dispatchers.IO) {
                         try {
-                            AppDatabase.getInstance(context).categoryDao().getCategoryById(catId)?.name
+                            AppDatabase.getInstance(context).categoryDao().getCategoryById(catId)?.displayName(isZh)
                         } catch (_: Exception) {
                             null
                         }
@@ -183,10 +187,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     categoryName
                 } else {
                     prefs.setWidgetFilter(appWidgetId, PreferenceManager.WIDGET_FILTER_ALL)
-                    context.getString(R.string.widget_filter_all)
+                    locCtx.getString(R.string.widget_filter_all)
                 }
             }
-            else -> context.getString(R.string.widget_filter_all)
+            else -> locCtx.getString(R.string.widget_filter_all)
         }
     }
     
@@ -273,7 +277,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                         quickRefreshAllWidgets(context)
                         Toast.makeText(
                             context,
-                            context.getString(R.string.widget_task_undone),
+                            AppLocaleManager.localizedContext(context).getString(R.string.widget_task_undone),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -301,7 +305,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                             quickRefreshAllWidgets(context)
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.widget_task_complete_failed),
+                                AppLocaleManager.localizedContext(context).getString(R.string.widget_task_complete_failed),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -319,7 +323,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                             quickRefreshAllWidgets(context)
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.widget_task_completed),
+                                AppLocaleManager.localizedContext(context).getString(R.string.widget_task_completed),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -354,7 +358,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                                 quickRefreshAllWidgets(context)
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.widget_task_complete_failed),
+                                    AppLocaleManager.localizedContext(context).getString(R.string.widget_task_complete_failed),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -364,7 +368,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                         Handler(Looper.getMainLooper()).post {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.widget_task_complete_failed),
+                                AppLocaleManager.localizedContext(context).getString(R.string.widget_task_complete_failed),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -375,7 +379,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 Handler(Looper.getMainLooper()).post {
                     Toast.makeText(
                         context,
-                        context.getString(R.string.widget_task_complete_failed),
+                        AppLocaleManager.localizedContext(context).getString(R.string.widget_task_complete_failed),
                         Toast.LENGTH_SHORT
                     ).show()
                 }

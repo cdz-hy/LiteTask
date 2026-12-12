@@ -68,7 +68,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="2dp"
                 android:layout_marginBottom="5dp"
-                android:text="小时"
+                android:text="@string/hours_short"
                 android:textColor="@color/on_surface_variant"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -85,7 +85,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="前端界面开发"
+        android:text="@string/widget_preview_single_task"
         android:textColor="@color/on_surface"
         android:textSize="11sp"
         android:textStyle="bold"

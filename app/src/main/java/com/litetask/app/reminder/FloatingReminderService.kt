@@ -37,6 +37,7 @@ import com.litetask.app.data.model.TaskType
 import com.litetask.app.ui.components.copyToClipboard
 import com.litetask.app.ui.components.openAMapNavigation
 import com.litetask.app.ui.components.openLinkBookmark
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 强提醒悬浮窗服务（类似系统闹钟）
@@ -52,6 +53,10 @@ import com.litetask.app.ui.components.openLinkBookmark
  * - 支持深色模式
  */
 class FloatingReminderService : Service() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
 
     companion object {
         private const val TAG = "FloatingReminder"
@@ -288,7 +293,12 @@ class FloatingReminderService : Service() {
         }
 
         view.findViewById<TextView>(R.id.subtitle)?.apply {
-            text = "${getTypeLabel(taskType)} · ${if (isDeadline) "即将截止" else "即将开始"}"
+            val suffix = if (AppLocaleManager.isChinese(this@FloatingReminderService)) {
+                if (isDeadline) "即将截止" else "即将开始"
+            } else {
+                if (isDeadline) "Due soon" else "Starting soon"
+            }
+            text = "${getTypeLabel(taskType)} · $suffix"
             setTextColor(onSurfaceVariant)
         }
 
@@ -352,13 +362,19 @@ class FloatingReminderService : Service() {
         primaryBtn?.visibility = View.GONE
         secondaryBtn?.visibility = View.GONE
 
+        val isZh = AppLocaleManager.isChinese(this)
         if (extras.hasPass && primaryBtn != null) {
             val code = extras.passCode!!
             primaryBtn.visibility = View.VISIBLE
-            primaryBtn.text = "复制号码"
+            primaryBtn.text = if (isZh) "复制号码" else "Copy Code"
             primaryBtn.setTextColor(primaryColor)
             primaryBtn.setOnClickListener {
-                copyToClipboard(this, extras.passTitle ?: "凭证号", code, "已复制：$code")
+                copyToClipboard(
+                    this,
+                    extras.passTitle ?: if (isZh) "凭证号" else "Passcode",
+                    code,
+                    if (isZh) "已复制：$code" else "Copied: $code"
+                )
             }
         }
 
@@ -366,7 +382,7 @@ class FloatingReminderService : Service() {
         val link = extras.toLinkBookmarkData()
         if (route != null && secondaryBtn != null) {
             secondaryBtn.visibility = View.VISIBLE
-            secondaryBtn.text = "导航去目的地"
+            secondaryBtn.text = if (isZh) "导航去目的地" else "Navigate"
             secondaryBtn.setTextColor(primaryColor)
             secondaryBtn.setOnClickListener {
                 userHandled = true
@@ -376,7 +392,7 @@ class FloatingReminderService : Service() {
             }
         } else if (link != null && secondaryBtn != null) {
             secondaryBtn.visibility = View.VISIBLE
-            secondaryBtn.text = "打开链接"
+            secondaryBtn.text = if (isZh) "打开链接" else "Open Link"
             secondaryBtn.setTextColor(primaryColor)
             secondaryBtn.setOnClickListener {
                 userHandled = true
@@ -387,10 +403,15 @@ class FloatingReminderService : Service() {
         } else if (!extras.passSecret.isNullOrBlank() && secondaryBtn != null) {
             val secret = extras.passSecret
             secondaryBtn.visibility = View.VISIBLE
-            secondaryBtn.text = "复制密码"
+            secondaryBtn.text = if (isZh) "复制密码" else "Copy Secret"
             secondaryBtn.setTextColor(primaryColor)
             secondaryBtn.setOnClickListener {
-                copyToClipboard(this, "附加密码", secret, "已复制密码：$secret")
+                copyToClipboard(
+                    this,
+                    if (isZh) "附加密码" else "Passcode Secret",
+                    secret,
+                    if (isZh) "已复制密码：$secret" else "Copied secret: $secret"
+                )
             }
         }
     }
@@ -509,11 +530,12 @@ class FloatingReminderService : Service() {
             
             // 检查是否有通知权限，如果有，降级为系统通知
             if (PermissionHelper.hasNotificationPermission(this)) {
+                val unreadSuffix = if (AppLocaleManager.isChinese(this)) "(未读)" else "(Unread)"
                 NotificationHelper.showReminderNotification(
                     this,
                     currentTaskId,
                     currentTaskTitle,
-                    "$currentReminderText (未读)",
+                    "$currentReminderText $unreadSuffix".trim(),
                     currentTaskType,
                     componentExtras = currentComponentExtras
                 )
@@ -552,11 +574,14 @@ class FloatingReminderService : Service() {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
-    private fun getTypeLabel(type: TaskType) = when (type) {
-        TaskType.URGENT -> "紧急任务"
-        TaskType.WORK -> "工作任务"
-        TaskType.STUDY -> "学习任务"
-        TaskType.LIFE -> "生活任务"
+    private fun getTypeLabel(type: TaskType): String {
+        val isZh = AppLocaleManager.isChinese(this)
+        return when (type) {
+            TaskType.URGENT -> if (isZh) "紧急任务" else "Urgent"
+            TaskType.WORK -> if (isZh) "工作任务" else "Work"
+            TaskType.STUDY -> if (isZh) "学习任务" else "Study"
+            TaskType.LIFE -> if (isZh) "生活任务" else "Life"
+        }
     }
 
     private fun getPrimaryColor(type: TaskType, isDeadline: Boolean): Int {

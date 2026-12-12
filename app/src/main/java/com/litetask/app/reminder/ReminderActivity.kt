@@ -56,6 +56,7 @@ import com.litetask.app.ui.components.openAMapNavigation
 import com.litetask.app.ui.components.openLinkBookmark
 import com.litetask.app.ui.theme.LiteTaskTheme
 import com.litetask.app.ui.theme.LocalExtendedColors
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 强提醒活动页面（闹钟级提醒）
@@ -63,6 +64,10 @@ import com.litetask.app.ui.theme.LocalExtendedColors
  * 使用 Jetpack Compose 重构，支持 MD3 动态取色和深色模式
  */
 class ReminderActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
 
     companion object {
         private const val TAG = "ReminderActivity"
@@ -295,8 +300,14 @@ class ReminderActivity : ComponentActivity() {
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val isZh = AppLocaleManager.isChinese()
+                val statusLabel = if (isZh) {
+                    if (isDeadline) "即将截止" else "即将开始"
+                } else {
+                    if (isDeadline) "Due soon" else "Starting soon"
+                }
                 Text(
-                    text = "${categoryName ?: getTypeLabel(taskType)} · ${if (isDeadline) "即将截止" else "即将开始"}",
+                    text = "${categoryName ?: getTypeLabel(taskType)} · $statusLabel",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -356,7 +367,7 @@ class ReminderActivity : ComponentActivity() {
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "我知道了",
+                            text = getString(R.string.reminder_got_it),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -376,7 +387,7 @@ class ReminderActivity : ComponentActivity() {
                         )
                     ) {
                         Text(
-                            text = "去完成",
+                            text = getString(R.string.reminder_complete_now),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -393,6 +404,7 @@ class ReminderActivity : ComponentActivity() {
         onExternalHandled: () -> Unit
     ) {
         val context = LocalContext.current
+        val isZh = AppLocaleManager.isChinese(context)
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = containerColor.copy(alpha = 0.55f),
@@ -425,7 +437,7 @@ class ReminderActivity : ComponentActivity() {
                     )
                 } else if (extras.hasRoute) {
                     Text(
-                        text = "目的地：${extras.routeName}",
+                        text = if (isZh) "目的地：${extras.routeName}" else "Destination: ${extras.routeName}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -452,24 +464,34 @@ class ReminderActivity : ComponentActivity() {
                         val code = extras.passCode.orEmpty()
                         FilledTonalButton(
                             onClick = {
-                                copyToClipboard(context, extras.passTitle ?: "凭证号", code, "已复制：$code")
+                                copyToClipboard(
+                                    context,
+                                    extras.passTitle ?: if (isZh) "凭证号" else "Passcode",
+                                    code,
+                                    if (isZh) "已复制：$code" else "Copied: $code"
+                                )
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("复制号码", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isZh) "复制号码" else "Copy Code", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
                     extras.passSecret?.takeIf { it.isNotBlank() }?.let { secret ->
                         OutlinedButton(
                             onClick = {
-                                copyToClipboard(context, "附加密码", secret, "已复制密码：$secret")
+                                copyToClipboard(
+                                    context,
+                                    if (isZh) "附加密码" else "Passcode Secret",
+                                    secret,
+                                    if (isZh) "已复制密码：$secret" else "Copied secret: $secret"
+                                )
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("复制密码", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isZh) "复制密码" else "Copy Secret", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
@@ -485,7 +507,7 @@ class ReminderActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("立即导航", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isZh) "立即导航" else "Navigate", style = MaterialTheme.typography.labelMedium)
                         }
                     } else if (extras.hasLink) {
                         FilledTonalButton(
@@ -499,7 +521,7 @@ class ReminderActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("打开链接", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isZh) "打开链接" else "Open Link", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -529,7 +551,8 @@ class ReminderActivity : ComponentActivity() {
 
     private fun parseIntent() {
         taskId = intent.getLongExtra(EXTRA_TASK_ID, -1)
-        taskTitle = intent.getStringExtra(EXTRA_TASK_TITLE) ?: "任务提醒"
+        taskTitle = intent.getStringExtra(EXTRA_TASK_TITLE)
+            ?: if (AppLocaleManager.isChinese(this)) "任务提醒" else "Task Reminder"
         reminderText = intent.getStringExtra(EXTRA_REMINDER_TEXT) ?: ""
         val typeStr = intent.getStringExtra(EXTRA_TASK_TYPE) ?: "WORK"
         taskType = try { TaskType.valueOf(typeStr) } catch (e: Exception) { TaskType.WORK }
@@ -607,11 +630,12 @@ class ReminderActivity : ComponentActivity() {
     private fun dismissWithTimeout() {
         if (!userHandled && taskId != -1L) {
             Log.i(TAG, "Timeout without user action, sending system notification")
+            val unreadSuffix = if (AppLocaleManager.isChinese(this)) "（未查看）" else " (Unread)"
             NotificationHelper.showReminderNotification(
                 this,
                 taskId,
                 taskTitle,
-                "$reminderText（未查看）",
+                "$reminderText$unreadSuffix",
                 taskType,
                 categoryName,
                 categoryColor,
@@ -629,10 +653,13 @@ class ReminderActivity : ComponentActivity() {
         }
     }
 
-    private fun getTypeLabel(type: TaskType) = when (type) {
-        TaskType.URGENT -> "紧急任务"
-        TaskType.WORK -> "工作任务"
-        TaskType.STUDY -> "学习任务"
-        TaskType.LIFE -> "生活任务"
+    private fun getTypeLabel(type: TaskType): String {
+        val isZh = AppLocaleManager.isChinese(this)
+        return when (type) {
+            TaskType.URGENT -> if (isZh) "紧急任务" else "Urgent"
+            TaskType.WORK -> if (isZh) "工作任务" else "Work"
+            TaskType.STUDY -> if (isZh) "学习任务" else "Study"
+            TaskType.LIFE -> if (isZh) "生活任务" else "Life"
+        }
     }
 }

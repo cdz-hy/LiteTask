@@ -84,7 +84,8 @@ object ShareIntentParser {
             }
         }.getOrNull()
         if (!queried.isNullOrBlank()) return queried
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "分享文件"
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: if (AppLocaleManager.isChinese(context)) "分享文件" else "Shared File"
     }
 
     fun isImageUri(context: Context, uri: Uri): Boolean {

@@ -318,13 +318,19 @@ object AttachmentStorageHelper {
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(context, "未找到可打开此文件类型的应用", Toast.LENGTH_SHORT).show()
+            val msg = if (AppLocaleManager.isChinese(context)) "未找到可打开此文件类型的应用" else "No app found to open this file type"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
     fun shareAttachment(context: Context, data: FileAttachmentData) {
+        val isZh = AppLocaleManager.isChinese(context)
         if (!isFileAccessible(context, data)) {
-            Toast.makeText(context, "源文件已失效，请先点击重连", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (isZh) "源文件已失效，请先点击重连" else "Source file unavailable. Please relink it first.",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val shareUri = resolveShareableUri(context, data)
@@ -334,7 +340,7 @@ object AttachmentStorageHelper {
             shareUri = shareUri,
             mime = mime,
             subject = data.effectiveDisplayName(),
-            chooserTitle = "分享附件：${data.effectiveDisplayName()}"
+            chooserTitle = if (isZh) "分享附件：${data.effectiveDisplayName()}" else "Share Attachment: ${data.effectiveDisplayName()}"
         )
     }
 
@@ -367,23 +373,36 @@ object AttachmentStorageHelper {
     }
 
     fun shareVoiceNote(context: Context, data: VoiceNoteData) {
+        val isZh = AppLocaleManager.isChinese(context)
         if (!isVoiceNoteAccessible(context, data)) {
-            Toast.makeText(context, "语音文件不可用，无法分享", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (isZh) "语音文件不可用，无法分享" else "Voice note is unavailable to share",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val shareUri = resolveVoiceNoteShareableUri(context, data)
         if (shareUri == null) {
-            Toast.makeText(context, "未找到语音文件", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (isZh) "未找到语音文件" else "Voice note file not found",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val title = data.label?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "语音备忘_${VoiceNoteSupport.formatDurationClock(data.durationMs)}"
+            ?: if (isZh) {
+                "语音备忘_${VoiceNoteSupport.formatDurationClock(data.durationMs)}"
+            } else {
+                "VoiceNote_${VoiceNoteSupport.formatDurationClock(data.durationMs)}"
+            }
         launchShareIntent(
             context = context,
             shareUri = shareUri,
             mime = "audio/mp4",
             subject = title,
-            chooserTitle = "分享语音备忘：$title"
+            chooserTitle = if (isZh) "分享语音备忘：$title" else "Share Voice Note: $title"
         )
     }
 
@@ -407,7 +426,8 @@ object AttachmentStorageHelper {
             }
             context.startActivity(chooser)
         } catch (_: Exception) {
-            Toast.makeText(context, "暂无可用分享目标", Toast.LENGTH_SHORT).show()
+            val msg = if (AppLocaleManager.isChinese(context)) "暂无可用分享目标" else "No app available for sharing"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 

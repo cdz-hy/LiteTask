@@ -7,6 +7,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.litetask.app.MainActivity
 import com.litetask.app.data.local.PreferenceManager
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * Android 下拉控制中心（Quick Settings）快速记事磁贴服务。
@@ -21,10 +22,11 @@ class QuickAddTileService : TileService() {
         tile.state = Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val defaultAction = PreferenceManager(applicationContext).getDefaultFabAction()
+            val isZh = AppLocaleManager.isChinese(this)
             tile.subtitle = when (defaultAction) {
-                "voice" -> "语音添加"
-                "text" -> "文字分析"
-                else -> "新建任务"
+                "voice" -> if (isZh) "语音添加" else "Voice Add"
+                "text" -> if (isZh) "文字分析" else "AI Parse"
+                else -> if (isZh) "新建任务" else "New Task"
             }
         }
         tile.updateTile()

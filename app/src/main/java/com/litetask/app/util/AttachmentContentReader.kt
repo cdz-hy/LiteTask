@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import com.litetask.app.data.model.FileAttachmentData
+import com.litetask.app.util.AppLocaleManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -213,7 +214,9 @@ object AttachmentContentReader {
                             val clean = preview.content.trim()
                             if (clean.isNotEmpty()) {
                                 val label = item.effectiveDisplayName()
-                                val suffix = if (preview.isTruncated) "\n...（文件较长，已截断）" else ""
+                                val suffix = if (preview.isTruncated) {
+                                    if (AppLocaleManager.isChinese(context)) "\n...（文件较长，已截断）" else "\n... (truncated)"
+                                } else ""
                                 textExcerpts.add(label to (clean + suffix))
                             }
                         }

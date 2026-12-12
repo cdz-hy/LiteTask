@@ -71,7 +71,7 @@ class ReminderScheduler @Inject constructor(
             val alarmClockInfo = AlarmManager.AlarmClockInfo(reminder.triggerAt, showIntent)
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
             
-            Log.i(TAG, "Successfully scheduled AlarmClock for reminder ${reminder.id}, task ${reminder.taskId}, will trigger at ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(reminder.triggerAt))}")
+            Log.i(TAG, "Successfully scheduled AlarmClock for reminder ${reminder.id}, task ${reminder.taskId}, will trigger at ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(reminder.triggerAt))}")
             return true
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException scheduling alarm: ${e.message}")
@@ -222,7 +222,7 @@ class ReminderScheduler @Inject constructor(
             val alarmClockInfo = AlarmManager.AlarmClockInfo(reminder.triggerAt, showIntent)
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
             
-            Log.i(TAG, "✓ Scheduled reminder with task info: id=${reminder.id}, title=$taskTitle, triggerAt=${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(reminder.triggerAt))}")
+            Log.i(TAG, "✓ Scheduled reminder with task info: id=${reminder.id}, title=$taskTitle, triggerAt=${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(reminder.triggerAt))}")
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Exception scheduling alarm: ${e.message}")

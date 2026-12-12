@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.litetask.app.MainActivity
 import com.litetask.app.R
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 系统通知工具类
@@ -53,12 +54,17 @@ object NotificationHelper {
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
+        val c = AppLocaleManager.localizedContext(context)
         val manager = context.getSystemService(NotificationManager::class.java)
 
         // 普通提醒渠道
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_NORMAL, "任务开始提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "任务开始时间提醒"
+            NotificationChannel(
+                CHANNEL_NORMAL,
+                c.getString(R.string.notification_channel_normal_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = c.getString(R.string.notification_channel_normal_desc)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 250, 250, 250)
                 enableLights(true)
@@ -75,8 +81,12 @@ object NotificationHelper {
 
         // 紧急提醒渠道
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_URGENT, "任务截止提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "任务截止时间提醒"
+            NotificationChannel(
+                CHANNEL_URGENT,
+                c.getString(R.string.notification_channel_urgent_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = c.getString(R.string.notification_channel_urgent_desc)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 200, 500)
                 enableLights(true)
@@ -132,7 +142,8 @@ object NotificationHelper {
         categoryColor: String?,
         componentExtras: ReminderComponentExtras? = null
     ): Notification {
-        val info = parseReminderLabel(reminderLabel)
+        val c = AppLocaleManager.localizedContext(context)
+        val info = parseReminderLabel(c, reminderLabel)
         val channelId = if (info.isDeadline) CHANNEL_URGENT else CHANNEL_NORMAL
         val color = getColor(taskType, info.isDeadline, categoryColor)
 
@@ -176,7 +187,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(taskTitle)
             .setContentText(contentLine)
-            .setSubText(categoryName ?: getTypeLabel(taskType))
+            .setSubText(categoryName ?: getTypeLabel(c, taskType))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -205,12 +216,16 @@ object NotificationHelper {
         if (componentExtras == null || !componentExtras.hasAnyContent) return
         val baseRequestCode = (taskId.toInt() and 0x03FFFFFF) * 16
         var actionCount = 0
+        val isZh = AppLocaleManager.isChinese(context)
 
         if (componentExtras.hasPass) {
             val code = componentExtras.passCode!!
             val copyIntent = Intent(context, ReminderQuickActionReceiver::class.java).apply {
                 action = ReminderQuickActionReceiver.ACTION_COPY_TEXT
-                putExtra(ReminderQuickActionReceiver.EXTRA_COPY_LABEL, componentExtras.passTitle ?: "凭证号")
+                putExtra(
+                    ReminderQuickActionReceiver.EXTRA_COPY_LABEL,
+                    componentExtras.passTitle ?: if (isZh) "凭证号" else "Passcode"
+                )
                 putExtra(ReminderQuickActionReceiver.EXTRA_COPY_TEXT, code)
             }
             val copyPending = PendingIntent.getBroadcast(
@@ -219,7 +234,7 @@ object NotificationHelper {
                 copyIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(0, "复制: $code", copyPending)
+            builder.addAction(0, if (isZh) "复制: $code" else "Copy: $code", copyPending)
             actionCount++
         }
 
@@ -237,7 +252,7 @@ object NotificationHelper {
                 navIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(0, "导航去目的地", navPending)
+            builder.addAction(0, if (isZh) "导航去目的地" else "Navigate", navPending)
             actionCount++
         }
 
@@ -255,7 +270,7 @@ object NotificationHelper {
                 linkIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(0, "打开链接", linkPending)
+            builder.addAction(0, if (isZh) "打开链接" else "Open Link", linkPending)
             actionCount++
         }
 
@@ -263,7 +278,7 @@ object NotificationHelper {
         if (secret != null && actionCount < 2) {
             val copySecretIntent = Intent(context, ReminderQuickActionReceiver::class.java).apply {
                 action = ReminderQuickActionReceiver.ACTION_COPY_TEXT
-                putExtra(ReminderQuickActionReceiver.EXTRA_COPY_LABEL, "密码")
+                putExtra(ReminderQuickActionReceiver.EXTRA_COPY_LABEL, if (isZh) "密码" else "Secret")
                 putExtra(ReminderQuickActionReceiver.EXTRA_COPY_TEXT, secret)
             }
             val secretPending = PendingIntent.getBroadcast(
@@ -272,7 +287,7 @@ object NotificationHelper {
                 copySecretIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(0, "复制密码", secretPending)
+            builder.addAction(0, if (isZh) "复制密码" else "Copy Secret", secretPending)
         }
     }
 
@@ -308,8 +323,13 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = taskTitle.ifBlank { "自由专注" }
-        val modeLabel = if (isPomodoro) "番茄钟专注" else "正向专注计时"
+        val isZh = AppLocaleManager.isChinese(context)
+        val title = taskTitle.ifBlank { if (isZh) "自由专注" else "Open Focus" }
+        val modeLabel = if (isPomodoro) {
+            if (isZh) "番茄钟专注" else "Pomodoro Focus"
+        } else {
+            if (isZh) "正向专注计时" else "Focus Stopwatch"
+        }
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS)
             .setSmallIcon(R.drawable.ic_clock)
             .setContentTitle("$modeLabel · $title")
@@ -330,13 +350,26 @@ object NotificationHelper {
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(isPomodoro)
-                .setContentText(if (isPomodoro) "专注倒计时进行中" else "正向计时进行中")
+                .setContentText(
+                    if (isPomodoro) {
+                        if (isZh) "专注倒计时进行中" else "Focus countdown in progress"
+                    } else {
+                        if (isZh) "正向计时进行中" else "Focus stopwatch running"
+                    }
+                )
         } else {
             val mins = elapsedSeconds / 60
             val secs = elapsedSeconds % 60
             builder.setUsesChronometer(false)
                 .setShowWhen(false)
-                .setContentText(String.format(java.util.Locale.getDefault(), "已暂停 · 已专注 %02d:%02d", mins, secs))
+                .setContentText(
+            String.format(
+                AppLocaleManager.displayLocale(context),
+                if (AppLocaleManager.isChinese(context)) "已暂停 · 已专注 %02d:%02d" else "Paused · Focused %02d:%02d",
+                mins,
+                secs
+            )
+        )
         }
 
         try {
@@ -365,10 +398,18 @@ object NotificationHelper {
         )
 
         val mins = (focusedSeconds / 60).coerceAtLeast(1)
+        val isZh = AppLocaleManager.isChinese(context)
+        val focusFallback = if (isZh) "自由专注" else "Open Focus"
         val notification = NotificationCompat.Builder(context, CHANNEL_NORMAL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("专注完成 · ${taskTitle.ifBlank { "自由专注" }}")
-            .setContentText("已完成 ${mins} 分钟专注，休息一下吧！")
+            .setContentTitle(
+                if (isZh) "专注完成 · ${taskTitle.ifBlank { focusFallback }}"
+                else "Focus Completed · ${taskTitle.ifBlank { focusFallback }}"
+            )
+            .setContentText(
+                if (isZh) "已完成 ${mins} 分钟专注，休息一下吧！"
+                else "Completed $mins min focus session. Time for a short break!"
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -388,10 +429,14 @@ object NotificationHelper {
     private fun ensureFocusChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL_FOCUS) == null) {
+        val isZh = AppLocaleManager.isChinese(context)
+        val channelName = if (isZh) "专注计时器" else "Focus Timer"
+        val channelDesc = if (isZh) "进行中的专注倒计时或正向计时状态" else "Ongoing Pomodoro countdown or focus stopwatch"
+        val existing = manager.getNotificationChannel(CHANNEL_FOCUS)
+        if (existing == null || existing.name?.toString() != channelName) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_FOCUS, "专注计时器", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "进行中的专注倒计时或正向计时状态"
+                NotificationChannel(CHANNEL_FOCUS, channelName, NotificationManager.IMPORTANCE_LOW).apply {
+                    description = channelDesc
                     setSound(null, null)
                     enableVibration(false)
                 }
@@ -403,26 +448,63 @@ object NotificationHelper {
 
     private data class ReminderInfo(val displayText: String, val isDeadline: Boolean)
 
-    private fun parseReminderLabel(label: String?): ReminderInfo {
-        if (label.isNullOrEmpty()) return ReminderInfo("任务提醒", false)
+    private fun parseReminderLabel(context: Context, label: String?): ReminderInfo {
+        val isZh = AppLocaleManager.isChinese(context)
+        if (label.isNullOrEmpty()) {
+            return ReminderInfo(if (isZh) "任务提醒" else "Task Reminder", false)
+        }
+        val isDeadline = label.contains("截止") ||
+            label.contains("deadline", ignoreCase = true) ||
+            label.contains("before end", ignoreCase = true) ||
+            label.contains("at end", ignoreCase = true)
 
         return when {
-            label.contains("任务开始") || label == "开始时" -> ReminderInfo("任务开始", false)
-            label.contains("开始前") -> ReminderInfo("还有 ${extractTime(label)} 开始", false)
-            label.contains("截止前") -> ReminderInfo("还有 ${extractTime(label)} 截止", true)
-            else -> ReminderInfo(label, label.contains("截止"))
+            label.contains("任务开始") || label == "开始时" || label.equals("At start", ignoreCase = true) ->
+                ReminderInfo(if (isZh) "任务开始" else "Task starts now", false)
+            label.contains("开始前") || label.contains("before start", ignoreCase = true) ->
+                ReminderInfo(
+                    if (isZh) "还有 ${extractTime(label, isZh)} 开始" else "Starts in ${extractTime(label, isZh)}",
+                    false
+                )
+            label.contains("截止前") || label.contains("before end", ignoreCase = true) ->
+                ReminderInfo(
+                    if (isZh) "还有 ${extractTime(label, isZh)} 截止" else "Due in ${extractTime(label, isZh)}",
+                    true
+                )
+            else -> ReminderInfo(label, isDeadline)
         }
     }
 
-    private fun extractTime(label: String): String {
-        return Regex("(\\d+)(分钟|小时|天)").find(label)?.value ?: "一段时间"
+    private fun extractTime(label: String, isZh: Boolean): String {
+        val match = Regex("(\\d+)\\s*(分钟|小时|天|min|mins|hr|hrs|d|m|h)", RegexOption.IGNORE_CASE).find(label)
+            ?: return if (isZh) "一段时间" else "a moment"
+        val num = match.groupValues[1]
+        val unit = match.groupValues[2].lowercase(java.util.Locale.ROOT)
+        return if (isZh) {
+            val zhUnit = when (unit) {
+                "m", "min", "mins", "分钟" -> "分钟"
+                "h", "hr", "hrs", "小时" -> "小时"
+                else -> "天"
+            }
+            "$num$zhUnit"
+        } else {
+            val enUnit = when (unit) {
+                "m", "min", "mins", "分钟" -> " min"
+                "h", "hr", "hrs", "小时" -> " hr"
+                else -> "d"
+            }
+            "$num$enUnit"
+        }
     }
 
-    private fun getTypeLabel(type: TaskType) = when (type) {
-        TaskType.URGENT -> "紧急任务"
-        TaskType.WORK -> "工作任务"
-        TaskType.STUDY -> "学习任务"
-        TaskType.LIFE -> "生活任务"
+    private fun getTypeLabel(context: Context, type: TaskType): String {
+        val c = AppLocaleManager.localizedContext(context)
+        return when (type) {
+            TaskType.URGENT -> c.getString(R.string.task_type_urgent)
+            TaskType.WORK -> c.getString(R.string.task_type_work)
+            TaskType.STUDY -> c.getString(R.string.task_type_study)
+            TaskType.LIFE -> c.getString(R.string.task_type_life)
+        }
     }
 
     private fun getColor(type: TaskType, isDeadline: Boolean, categoryColor: String?): Int {

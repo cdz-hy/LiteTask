@@ -11,6 +11,8 @@ import com.litetask.app.R
 import com.litetask.app.data.local.AppDatabase
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.runBlocking
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -99,21 +101,26 @@ class TaskListWidgetService : RemoteViewsService() {
     }
     
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-        return TaskListRemoteViewsFactory(applicationContext, intent)
+        return TaskListRemoteViewsFactory(AppLocaleManager.localizedContext(applicationContext), intent)
     }
 }
 
 class TaskListRemoteViewsFactory(
-    private val context: Context,
+    private val rawContext: Context,
     intent: Intent
 ) : RemoteViewsService.RemoteViewsFactory {
-    
+
+    private val context: Context
+        get() = AppLocaleManager.localizedContext(rawContext)
+
     private val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-    
+
     private var tasks: List<com.litetask.app.data.model.TaskDetailComposite> = emptyList()
     private var justCompletedTaskIds: Set<Long> = emptySet()
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-    private val dateFormat = SimpleDateFormat("MM/dd", Locale.getDefault())
+    private val timeFormat: SimpleDateFormat
+        get() = SimpleDateFormat("HH:mm", AppLocaleManager.displayLocale(rawContext))
+    private val dateFormat: SimpleDateFormat
+        get() = SimpleDateFormat("MM/dd", AppLocaleManager.displayLocale(rawContext))
     
     override fun onCreate() {
         loadData()
@@ -289,7 +296,7 @@ class TaskListRemoteViewsFactory(
                     context.getColor(getTaskColorRes(task.type))
                 }
                 
-                views.setTextViewText(R.id.urgent_badge, category.name)
+                views.setTextViewText(R.id.urgent_badge, category.displayName(AppLocaleManager.isChinese(rawContext)))
                 
                 // 设置背景并上色
                 views.setInt(R.id.urgent_badge, "setBackgroundResource", R.drawable.widget_badge_background)

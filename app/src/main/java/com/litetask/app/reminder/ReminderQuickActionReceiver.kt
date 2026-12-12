@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 接收系统通知栏操作按钮的广播（如「复制号牌/密码」），避免在 Android 12+ 上受后台启动 Activity 限制。
@@ -29,8 +30,9 @@ class ReminderQuickActionReceiver : BroadcastReceiver() {
         cm.setPrimaryClip(ClipData.newPlainText(label, copyText))
 
         val appContext = context.applicationContext
+        val toastText = if (AppLocaleManager.isChinese(appContext)) "已复制：$copyText" else "Copied: $copyText"
         Handler(Looper.getMainLooper()).post {
-            Toast.makeText(appContext, "已复制：$copyText", Toast.LENGTH_SHORT).show()
+            Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
         }
     }
 }

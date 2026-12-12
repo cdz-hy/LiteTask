@@ -6,7 +6,10 @@ import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
 import com.litetask.app.data.local.AppDatabase
+import com.litetask.app.data.model.RecurrenceEngine
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,7 +80,8 @@ class ReminderReceiver : BroadcastReceiver() {
             } catch (e: Exception) { 
                 TaskType.WORK 
             }
-            val isDeadline = reminderLabel?.contains("截止") == true
+            val isZh = AppLocaleManager.isChinese(context)
+            val isDeadline = RecurrenceEngine.isDeadlineReminderLabel(reminderLabel)
             val componentExtras = loadComponentExtras(context, taskId)
 
             withContext(Dispatchers.Main) {
@@ -85,7 +89,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     context = context,
                     taskId = taskId,
                     taskTitle = taskTitle,
-                    reminderText = reminderLabel ?: "任务提醒",
+                    reminderText = reminderLabel ?: if (isZh) "任务提醒" else "Task Reminder",
                     taskType = taskType,
                     isDeadline = isDeadline,
                     categoryName = categoryName,
@@ -126,9 +130,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 return
             }
 
+            val isZh = AppLocaleManager.isChinese(context)
             val reminder = db.taskDao().getRemindersByTaskIdSync(taskId).find { it.id == reminderId }
-            val label = reminder?.label ?: "任务提醒"
-            val isDeadline = label.contains("截止")
+            val label = reminder?.label ?: if (isZh) "任务提醒" else "Task Reminder"
+            val isDeadline = RecurrenceEngine.isDeadlineReminderLabel(label)
             
             val category = taskDetail.category
             val componentExtras = loadComponentExtras(context, taskId)
@@ -141,7 +146,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     reminderText = label,
                     taskType = task.type,
                     isDeadline = isDeadline,
-                    categoryName = category?.name,
+                    categoryName = category?.displayName(isZh),
                     categoryColor = category?.colorHex,
                     componentExtras = componentExtras
                 )

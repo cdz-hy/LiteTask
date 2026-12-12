@@ -156,22 +156,31 @@ class SpeechRecognizerHelper @Inject constructor(
      * 对本地语音备忘录音频文件（`.m4a` 等）执行解码并调用已配置的云端 ASR 转文字。
      */
     suspend fun transcribeAudioFile(filePath: String): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val isZh = AppLocaleManager.isChinese()
         val file = java.io.File(filePath)
         if (!file.exists() || !file.isFile || !file.canRead()) {
-            return@withContext Result.failure(Exception("语音文件不存在或无法读取"))
+            return@withContext Result.failure(
+                Exception(if (isZh) "语音文件不存在或无法读取" else "Voice file does not exist or is unreadable")
+            )
         }
 
         val providerId = resolveOfflineAsrProviderId()
-            ?: return@withContext Result.failure(Exception("请先在设置中配置讯飞或 MiMo 语音转写服务"))
+            ?: return@withContext Result.failure(
+                Exception(if (isZh) "请先在设置中配置讯飞或 MiMo 语音转写服务" else "Please configure iFlytek or MiMo ASR in Settings first")
+            )
         val credentials = getCredentials(providerId)
 
         val pcmData = AudioPcmDecoder.decodeTo16kMonoPcm(file)
-            ?: return@withContext Result.failure(Exception("音频解码失败，无法提取语音波形"))
+            ?: return@withContext Result.failure(
+                Exception(if (isZh) "音频解码失败，无法提取语音波形" else "Failed to decode audio waveform")
+            )
 
         when (providerId) {
             MimoAsrProvider.PROVIDER_ID -> mimoAsrProvider.transcribePcm(pcmData, credentials)
             XunfeiSpeechProvider.PROVIDER_ID -> xunfeiProvider.transcribePcm(pcmData, credentials)
-            else -> Result.failure(Exception("当前语音源暂不支持音频文件转写"))
+            else -> Result.failure(
+                Exception(if (isZh) "当前语音源暂不支持音频文件转写" else "Current speech provider does not support audio file transcription")
+            )
         }
     }
 

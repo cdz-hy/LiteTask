@@ -2,6 +2,7 @@ package com.litetask.app.util
 
 import com.litetask.app.data.model.TaskComponentRegistry
 import com.litetask.app.data.model.TaskDetailComposite
+import com.litetask.app.data.model.displayName
 import com.litetask.app.data.model.sortedByOrder
 import com.litetask.app.data.model.toTaskComponentsSafe
 import java.text.SimpleDateFormat
@@ -39,13 +40,14 @@ object IcsHelper {
         includeFinished: Boolean = true,
         includeReminders: Boolean = true
     ): String {
+        val isZh = com.litetask.app.util.AppLocaleManager.isChinese()
         val sb = StringBuilder()
         sb.append("BEGIN:VCALENDAR\r\n")
         sb.append("VERSION:2.0\r\n")
         sb.append("PRODID:$PRODID\r\n")
         sb.append("CALSCALE:GREGORIAN\r\n")
         sb.append("METHOD:PUBLISH\r\n")
-        sb.append("X-WR-CALNAME:LiteTask 任务导出\r\n")
+        sb.append(if (isZh) "X-WR-CALNAME:LiteTask 任务导出\r\n" else "X-WR-CALNAME:LiteTask Tasks Export\r\n")
 
         tasksWithDetails.forEach { detail ->
             val task = detail.task
@@ -72,7 +74,7 @@ object IcsHelper {
                 }
                 if (detail.subTasks.isNotEmpty()) {
                     if (isNotEmpty()) append("\n\n")
-                    append("子任务:\n")
+                    append(if (isZh) "子任务:\n" else "Subtasks:\n")
                     detail.subTasks.sortedByOrder().forEach { sub ->
                         val mark = if (sub.isCompleted) "[x]" else "[ ]"
                         append("- $mark ${sub.content}\n")
@@ -80,7 +82,7 @@ object IcsHelper {
                 }
                 if (componentLines.isNotEmpty()) {
                     if (isNotEmpty()) append("\n\n")
-                    append("扩展组件:\n")
+                    append(if (isZh) "扩展组件:\n" else "Attachments & Details:\n")
                     componentLines.forEach { line -> append("- $line\n") }
                 }
             }.trimEnd()
@@ -91,8 +93,11 @@ object IcsHelper {
                 appendFoldedProperty(sb, "LOCATION", escapeText(locationText))
             }
 
-            detail.category?.name?.takeIf { it.isNotBlank() }?.let { catName ->
-                appendFoldedProperty(sb, "CATEGORIES", escapeText(catName))
+            detail.category?.let { cat ->
+                val catName = cat.displayName(isZh).takeIf { it.isNotBlank() }
+                if (catName != null) {
+                    appendFoldedProperty(sb, "CATEGORIES", escapeText(catName))
+                }
             }
             appendFoldedProperty(sb, "STATUS", if (task.isDone) "COMPLETED" else "CONFIRMED")
 
