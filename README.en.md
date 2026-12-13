@@ -95,12 +95,14 @@ A lightweight Android task management app powered by multi-provider speech recog
 - **Timeline View**: Color-coded category strips, component chips, and next-step hints, with toggles to hide the top search bar or merge expired incomplete tasks cleanly in chronological order.
 - **Gantt Chart View**: Day / 3-Day / 7-Day / Month zoom levels with full-screen mode, minimum bar width protection, and smart external label collision avoidance.
 - **Deadline View**: Focuses on upcoming and overdue items grouped by urgency.
+- **Bilingual Support (Chinese / English)**: Follows the system language by default (Simplified Chinese for Chinese locales, English for all other locales), with an instant switch in Settings.
 
 ### Rich Components, Reminders & Ecosystem
 - **Six Extensible Components**: AMap route & weather, web bookmarks, access/meeting/pickup passes, managed local file attachments with in-app preview, voice notes, and recurrence rules.
 - **Hard Reminders & Notification Actions**: Full-screen lock-screen reminder alerts and notification action shortcuts for navigation, links, and pass codes.
 - **Widgets & System Integration**: Home screen Task List, Gantt, and Deadline widgets; system share-sheet import for text, images, and files; two-way system calendar sync plus `.ics` import/export.
 - **Full Archive Backup & Restore**: `.zip` archives bundle database records, attachments, and voice notes with automatic cross-device path remapping, backward-compatible `.json` import, and fingerprint deduplication.
+- **Settings & Key Quick Backup**: Export and restore API keys (AI, Speech, AMap) and preferences as plain or passphrase-encrypted backups (AES-256-GCM), with an option to preserve existing local keys.
 
 ## Download & Installation
 
