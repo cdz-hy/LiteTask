@@ -36,6 +36,7 @@ import com.litetask.app.data.model.AIHistorySource
 import com.litetask.app.data.model.DailyScheduleAdviceEntity
 import com.litetask.app.ui.components.SegmentedTabBar
 import com.litetask.app.ui.theme.LocalExtendedColors
+import com.litetask.app.util.AppLocaleManager
 import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -69,6 +70,7 @@ fun AIHistoryScreen(
     val adviceHistoryItems by viewModel.adviceHistoryItems.collectAsState()
 
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0: 任务解析, 1: 日程建议
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -132,7 +134,7 @@ fun AIHistoryScreen(
                         IconButton(onClick = { showClearAdviceConfirm = true }) {
                             Icon(
                                 Icons.Default.DeleteSweep,
-                                contentDescription = "清空日程建议历史",
+                                contentDescription = if (isZh) "清空日程建议历史" else "Clear schedule advice history",
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -152,7 +154,7 @@ fun AIHistoryScreen(
                 .padding(paddingValues)
         ) {
             SegmentedTabBar(
-                tabs = listOf("任务解析", "日程建议"),
+                tabs = if (isZh) listOf("任务解析", "日程建议") else listOf("Task Parsing", "Schedule Advice"),
                 selectedIndex = selectedTab,
                 onSelectTab = { selectedTab = it },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -273,8 +275,8 @@ fun AIHistoryScreen(
     if (showClearAdviceConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAdviceConfirm = false },
-            title = { Text("清空日程建议历史") },
-            text = { Text("确认要清空所有历史日程建议吗？此操作不可撤销。") },
+            title = { Text(if (isZh) "清空日程建议历史" else "Clear Schedule Advice History") },
+            text = { Text(if (isZh) "确认要清空所有历史日程建议吗？此操作不可撤销。" else "Clear all schedule advice history? This action cannot be undone.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -324,7 +326,7 @@ fun AIHistoryScreen(
         AlertDialog(
             onDismissRequest = { adviceToDelete = null },
             title = { Text(stringResource(R.string.delete)) },
-            text = { Text("确认删除这条历史日程建议吗？") },
+            text = { Text(if (isZh) "确认删除这条历史日程建议吗？" else "Delete this schedule advice record?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -359,17 +361,18 @@ private fun TaskParseHistoryTab(
     onReusePrompt: ((String) -> Unit)?,
     onDeleteItem: (AIHistory) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     if (allCount == 0) {
         EmptyHistoryView(
             icon = Icons.Default.History,
             message = stringResource(R.string.ai_history_empty),
-            hint = "通过首页语音、文字或子任务拆解调用 AI 后，记录会保存在这里"
+            hint = if (isZh) "通过首页语音、文字或子任务拆解调用 AI 后，记录会保存在这里" else "Records from AI voice, text, or subtask parsing will appear here"
         )
         return
     }
 
-    val groupedByDay = remember(filteredItems) {
-        filteredItems.groupBy { formatHistoryDayHeader(it.timestamp) }
+    val groupedByDay = remember(filteredItems, isZh) {
+        filteredItems.groupBy { formatHistoryDayHeader(it.timestamp, isZh) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -382,7 +385,7 @@ private fun TaskParseHistoryTab(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             placeholder = {
                 Text(
-                    text = "搜索输入内容、主任务或错误原因",
+                    text = if (isZh) "搜索输入内容、主任务或错误原因" else "Search input, parent task, or error",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -392,7 +395,7 @@ private fun TaskParseHistoryTab(
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onSearchQueryChanged("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "清除搜索")
+                        Icon(Icons.Default.Close, contentDescription = if (isZh) "清除搜索" else "Clear search")
                     }
                 }
             },
@@ -401,13 +404,17 @@ private fun TaskParseHistoryTab(
         )
 
         // 分类与状态筛选栏
-        val filterOptions = remember(allCount, failedCount) {
+        val filterOptions = remember(allCount, failedCount, isZh) {
             listOf(
-                AIHistoryFilter.ALL to "全部 ($allCount)",
-                AIHistoryFilter.VOICE to "语音",
-                AIHistoryFilter.TEXT to "文本",
-                AIHistoryFilter.SUBTASK to "子任务拆解",
-                AIHistoryFilter.FAILED to if (failedCount > 0) "失败 ($failedCount)" else "仅看失败"
+                AIHistoryFilter.ALL to if (isZh) "全部 ($allCount)" else "All ($allCount)",
+                AIHistoryFilter.VOICE to if (isZh) "语音" else "Voice",
+                AIHistoryFilter.TEXT to if (isZh) "文本" else "Text",
+                AIHistoryFilter.SUBTASK to if (isZh) "子任务拆解" else "Subtasks",
+                AIHistoryFilter.FAILED to if (failedCount > 0) {
+                    if (isZh) "失败 ($failedCount)" else "Failed ($failedCount)"
+                } else {
+                    if (isZh) "仅看失败" else "Failed only"
+                }
             )
         }
         LazyRow(
@@ -427,7 +434,7 @@ private fun TaskParseHistoryTab(
             EmptyHistoryView(
                 icon = Icons.Default.Search,
                 message = stringResource(R.string.ai_history_empty_filtered),
-                hint = "可以尝试切换筛选标签或清空搜索关键词"
+                hint = if (isZh) "可以尝试切换筛选标签或清空搜索关键词" else "Try switching filter tabs or clearing your search"
             )
         } else {
             LazyColumn(
@@ -481,6 +488,7 @@ private fun AIHistoryCard(
     onDelete: () -> Unit
 ) {
     val extendedColors = LocalExtendedColors.current
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val (sourceName, sourceIcon, sourceColor) = getSourceDisplayInfo(item.sourceType)
     val copyableText = remember(item.content, item.targetTitle) { resolveCopyableText(item) }
 
@@ -551,7 +559,7 @@ private fun AIHistoryCard(
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "${item.imageCount}图",
+                                text = if (isZh) "${item.imageCount}图" else "${item.imageCount} img",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -582,7 +590,7 @@ private fun AIHistoryCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "主任务：${item.targetTitle}",
+                            text = if (isZh) "主任务：${item.targetTitle}" else "Task: ${item.targetTitle}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -594,7 +602,7 @@ private fun AIHistoryCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val displayBody = resolveHistoryDisplayText(item)
+            val displayBody = resolveHistoryDisplayText(item, isZh)
             val isPlaceholder = item.content.isBlank()
             Text(
                 text = displayBody,
@@ -613,7 +621,7 @@ private fun AIHistoryCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "失败原因：${item.errorMessage}",
+                        text = if (isZh) "失败原因：${item.errorMessage}" else "Error: ${item.errorMessage}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         maxLines = 2,
@@ -631,7 +639,7 @@ private fun AIHistoryCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "点击查看详情",
+                    text = if (isZh) "点击查看详情" else "Tap for details",
                     style = MaterialTheme.typography.labelSmall,
                     color = extendedColors.textTertiary
                 )
@@ -651,7 +659,7 @@ private fun AIHistoryCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "重新解析",
+                            text = if (isZh) "重新解析" else "Re-parse",
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -664,7 +672,7 @@ private fun AIHistoryCard(
                     ) {
                         Icon(
                             Icons.Default.ContentCopy,
-                            contentDescription = "复制",
+                            contentDescription = if (isZh) "复制" else "Copy",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -732,6 +740,7 @@ private fun AIHistoryDetailDialog(
     onCopy: (String) -> Unit,
     onReusePrompt: (() -> Unit)?
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val (sourceName, sourceIcon, sourceColor) = getSourceDisplayInfo(item.sourceType)
     val copyableText = resolveCopyableText(item)
 
@@ -780,7 +789,7 @@ private fun AIHistoryDetailDialog(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = "附带 ${item.imageCount} 张图片",
+                                text = if (isZh) "附带 ${item.imageCount} 张图片" else "${item.imageCount} image(s) attached",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -791,7 +800,7 @@ private fun AIHistoryDetailDialog(
 
                 if (!item.targetTitle.isNullOrBlank()) {
                     Text(
-                        text = "关联主任务：${item.targetTitle}",
+                        text = if (isZh) "关联主任务：${item.targetTitle}" else "Linked task: ${item.targetTitle}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -805,7 +814,7 @@ private fun AIHistoryDetailDialog(
                 ) {
                     SelectionContainer {
                         Text(
-                            text = resolveHistoryDisplayText(item),
+                            text = resolveHistoryDisplayText(item, isZh),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             lineHeight = 22.sp,
@@ -822,7 +831,7 @@ private fun AIHistoryDetailDialog(
                     ) {
                         SelectionContainer {
                             Text(
-                                text = "失败原因：\n${item.errorMessage}",
+                                text = if (isZh) "失败原因：\n${item.errorMessage}" else "Error:\n${item.errorMessage}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(12.dp)
@@ -841,7 +850,7 @@ private fun AIHistoryDetailDialog(
                 }
                 if (copyableText.isNotEmpty()) {
                     TextButton(onClick = { onCopy(copyableText) }) {
-                        Text("复制")
+                        Text(if (isZh) "复制" else "Copy")
                     }
                 }
                 TextButton(onClick = onDismiss) {
@@ -858,11 +867,16 @@ private fun DailyAdviceHistoryTab(
     onInspectAdvice: (DailyScheduleAdviceEntity) -> Unit,
     onDeleteAdvice: (DailyScheduleAdviceEntity) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     if (adviceItems.isEmpty()) {
         EmptyHistoryView(
             icon = Icons.Default.AutoAwesome,
-            message = "暂无日程建议历史",
-            hint = "点击首页右上角智能规划图标，生成的每日执行与规划建议会保存在这里"
+            message = if (isZh) "暂无日程建议历史" else "No Schedule Advice History",
+            hint = if (isZh) {
+                "点击首页右上角智能规划图标，生成的每日执行与规划建议会保存在这里"
+            } else {
+                "Tap the AI Schedule icon in the top-right of the home screen to generate daily advice"
+            }
         )
         return
     }
@@ -892,8 +906,9 @@ private fun DailyAdviceHistoryCard(
     onDelete: () -> Unit
 ) {
     val extendedColors = LocalExtendedColors.current
-    val parsed = remember(advice.id, advice.shortTermJson, advice.longTermJson) {
-        parseAdviceSummary(advice)
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+    val parsed = remember(advice.id, advice.shortTermJson, advice.longTermJson, isZh) {
+        parseAdviceSummary(advice, isZh)
     }
 
     Card(
@@ -928,7 +943,7 @@ private fun DailyAdviceHistoryCard(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "${formatHistoryDayHeader(advice.createdAt)} ${formatClockTime(advice.createdAt)}",
+                            text = "${formatHistoryDayHeader(advice.createdAt, isZh)} ${formatClockTime(advice.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
@@ -942,17 +957,21 @@ private fun DailyAdviceHistoryCard(
                     "GENERATING" -> Triple(
                         MaterialTheme.colorScheme.secondaryContainer,
                         MaterialTheme.colorScheme.onSecondaryContainer,
-                        "生成中"
+                        if (isZh) "生成中" else "Generating"
                     )
                     "FAILED" -> Triple(
                         MaterialTheme.colorScheme.errorContainer,
                         MaterialTheme.colorScheme.onErrorContainer,
-                        "生成失败"
+                        if (isZh) "生成失败" else "Failed"
                     )
                     else -> Triple(
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                         MaterialTheme.colorScheme.onPrimaryContainer,
-                        "短期 ${parsed.shortTerm.size} 条 · 长期 ${parsed.longTerm.size} 条"
+                        if (isZh) {
+                            "短期 ${parsed.shortTerm.size} 条 · 长期 ${parsed.longTerm.size} 条"
+                        } else {
+                            "${parsed.shortTerm.size} short · ${parsed.longTerm.size} long"
+                        }
                     )
                 }
                 Surface(color = statusBg, shape = RoundedCornerShape(8.dp)) {
@@ -969,7 +988,11 @@ private fun DailyAdviceHistoryCard(
 
             if (parsed.shortTerm.isEmpty() && parsed.longTerm.isEmpty()) {
                 Text(
-                    text = if (advice.generationStatus == "FAILED") "本次日程建议生成失败" else "暂无具体建议条目",
+                    text = if (advice.generationStatus == "FAILED") {
+                        if (isZh) "本次日程建议生成失败" else "Schedule advice generation failed"
+                    } else {
+                        if (isZh) "暂无具体建议条目" else "No advice items"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -988,7 +1011,7 @@ private fun DailyAdviceHistoryCard(
                 parsed.longTerm.take(1).forEach { entry ->
                     val prefix = entry.title.takeIf { it.isNotBlank() }?.let { "[$it] " } ?: ""
                     Text(
-                        text = "• 长期：$prefix${entry.content}",
+                        text = if (isZh) "• 长期：$prefix${entry.content}" else "• Long-term: $prefix${entry.content}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -1005,7 +1028,7 @@ private fun DailyAdviceHistoryCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "点击查看完整建议",
+                    text = if (isZh) "点击查看完整建议" else "Tap for full advice",
                     style = MaterialTheme.typography.labelSmall,
                     color = extendedColors.textTertiary
                 )
@@ -1032,23 +1055,25 @@ private fun DailyAdviceDetailDialog(
     onDismiss: () -> Unit,
     onCopyAll: (String) -> Unit
 ) {
-    val parsed = remember(advice.id, advice.shortTermJson, advice.longTermJson) {
-        parseAdviceSummary(advice)
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+    val parsed = remember(advice.id, advice.shortTermJson, advice.longTermJson, isZh) {
+        parseAdviceSummary(advice, isZh)
     }
-    val plainSummary = remember(parsed) {
+    val plainSummary = remember(parsed, isZh) {
+        val colon = if (isZh) "：" else ": "
         buildString {
             if (parsed.shortTerm.isNotEmpty()) {
-                appendLine("【短期执行建议】")
+                appendLine(if (isZh) "【短期执行建议】" else "[Short-Term Action Plan]")
                 parsed.shortTerm.forEach {
-                    val title = if (it.title.isNotBlank()) "${it.title}：" else ""
+                    val title = if (it.title.isNotBlank()) "${it.title}$colon" else ""
                     appendLine("• $title${it.content}")
                 }
             }
             if (parsed.longTerm.isNotEmpty()) {
                 if (isNotEmpty()) appendLine()
-                appendLine("【长期规划策略】")
+                appendLine(if (isZh) "【长期规划策略】" else "[Long-Term Strategy]")
                 parsed.longTerm.forEach {
-                    val title = if (it.title.isNotBlank()) "${it.title}：" else ""
+                    val title = if (it.title.isNotBlank()) "${it.title}$colon" else ""
                     appendLine("• $title${it.content}")
                 }
             }
@@ -1060,7 +1085,7 @@ private fun DailyAdviceDetailDialog(
         title = {
             Column {
                 Text(
-                    text = "历史日程建议",
+                    text = if (isZh) "历史日程建议" else "Schedule Advice History",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1081,7 +1106,7 @@ private fun DailyAdviceDetailDialog(
             ) {
                 if (parsed.shortTerm.isNotEmpty()) {
                     Text(
-                        text = "短期执行建议",
+                        text = if (isZh) "短期执行建议" else "Short-Term Action Plan",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
@@ -1092,7 +1117,7 @@ private fun DailyAdviceDetailDialog(
                 }
                 if (parsed.longTerm.isNotEmpty()) {
                     Text(
-                        text = "长期规划策略",
+                        text = if (isZh) "长期规划策略" else "Long-Term Strategy",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
@@ -1103,7 +1128,7 @@ private fun DailyAdviceDetailDialog(
                 }
                 if (parsed.shortTerm.isEmpty() && parsed.longTerm.isEmpty()) {
                     Text(
-                        text = "该记录暂无可展示的建议详情。",
+                        text = if (isZh) "该记录暂无可展示的建议详情。" else "No detailed advice items recorded.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1114,7 +1139,7 @@ private fun DailyAdviceDetailDialog(
             Row {
                 if (plainSummary.isNotEmpty()) {
                     TextButton(onClick = { onCopyAll(plainSummary) }) {
-                        Text("复制全部")
+                        Text(if (isZh) "复制全部" else "Copy All")
                     }
                 }
                 TextButton(onClick = onDismiss) {
@@ -1226,47 +1251,64 @@ private fun getSourceDisplayInfo(source: AIHistorySource): Triple<String, ImageV
     }
 }
 
-private fun resolveHistoryDisplayText(item: AIHistory): String {
+private fun resolveHistoryDisplayText(
+    item: AIHistory,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): String {
     if (item.content.isNotBlank()) return item.content
-    if (item.imageCount > 0) return "仅上传 ${item.imageCount} 张图片进行识图分析"
-    if (item.sourceType == AIHistorySource.SUBTASK) return "一键智能拆解当前任务步骤"
-    return "（无文本内容）"
+    if (item.imageCount > 0) {
+        return if (isZh) "仅上传 ${item.imageCount} 张图片进行识图分析" else "Image-only analysis (${item.imageCount} image(s))"
+    }
+    if (item.sourceType == AIHistorySource.SUBTASK) {
+        return if (isZh) "一键智能拆解当前任务步骤" else "AI smart subtask breakdown"
+    }
+    return if (isZh) "（无文本内容）" else "(No text content)"
 }
 
 private fun resolveCopyableText(item: AIHistory): String {
     return item.content.ifBlank { item.targetTitle.orEmpty() }.trim()
 }
 
-private fun formatHistoryDayHeader(timestamp: Long): String {
+private fun formatHistoryDayHeader(
+    timestamp: Long,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): String {
     val now = Calendar.getInstance()
     val target = Calendar.getInstance().apply { timeInMillis = timestamp }
 
     if (now.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
         now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
     ) {
-        return "今天"
+        return if (isZh) "今天" else "Today"
     }
 
     val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
     if (yesterday.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
         yesterday.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
     ) {
-        return "昨天"
+        return if (isZh) "昨天" else "Yesterday"
     }
 
-    val pattern = if (now.get(Calendar.YEAR) == target.get(Calendar.YEAR)) "M月d日" else "yyyy年M月d日"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestamp))
+    val pattern = if (isZh) {
+        if (now.get(Calendar.YEAR) == target.get(Calendar.YEAR)) "M月d日" else "yyyy年M月d日"
+    } else {
+        if (now.get(Calendar.YEAR) == target.get(Calendar.YEAR)) "MMM d" else "MMM d, yyyy"
+    }
+    return SimpleDateFormat(pattern, AppLocaleManager.displayLocale()).format(Date(timestamp))
 }
 
 private fun formatClockTime(timestamp: Long): String {
-    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+    return SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(timestamp))
 }
 
 private fun formatFullDateTime(timestamp: Long): String {
-    return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+    return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(timestamp))
 }
 
-private fun parseAdviceSummary(advice: DailyScheduleAdviceEntity): ParsedAdviceSummary {
+private fun parseAdviceSummary(
+    advice: DailyScheduleAdviceEntity,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): ParsedAdviceSummary {
     val shortItems = runCatching {
         val array = JSONArray(advice.shortTermJson)
         List(array.length()) { idx ->
@@ -1289,7 +1331,7 @@ private fun parseAdviceSummary(advice: DailyScheduleAdviceEntity): ParsedAdviceS
                 title = obj.optString("topic"),
                 type = obj.optString("advice_type"),
                 content = obj.optString("content"),
-                info = if (urgency.isNotBlank()) "优先级: $urgency" else ""
+                info = if (urgency.isNotBlank()) (if (isZh) "优先级: $urgency" else "Priority: $urgency") else ""
             )
         }
     }.getOrDefault(emptyList())

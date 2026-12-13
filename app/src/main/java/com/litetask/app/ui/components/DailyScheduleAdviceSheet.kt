@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,7 @@ import com.litetask.app.data.model.DailyScheduleAdviceEntity
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskComponent
 import com.litetask.app.data.model.TaskDetailComposite
+import com.litetask.app.util.AppLocaleManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -57,6 +59,7 @@ fun DailyScheduleAdviceSheet(
     onAdjustTaskTime: (Task, Long?, Long?) -> Unit = { _, _, _ -> },
     onAddTaskRoute: (Task, String?) -> Unit = { _, _ -> }
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -93,14 +96,14 @@ fun DailyScheduleAdviceSheet(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "日程规划建议",
+                            text = if (isZh) "日程规划建议" else "Schedule Advice",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (!isGenerating && advice != null) {
                             Text(
-                                text = "根据您的任务和画像实时生成",
+                                text = if (isZh) "根据您的任务和画像实时生成" else "Tailored to your tasks and profile",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -112,7 +115,7 @@ fun DailyScheduleAdviceSheet(
                     FilledTonalIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新",
+                            contentDescription = if (isZh) "刷新" else "Refresh",
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -197,6 +200,8 @@ private fun AgentThinkingContent(
         label = "ShimmerAlpha"
     )
 
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+
     Column(
         modifier = modifier.padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -261,7 +266,7 @@ private fun AgentThinkingContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         // 当前状态
-        val latestLog = logs.lastOrNull { it.isNotBlank() } ?: "正在初始化..."
+        val latestLog = logs.lastOrNull { it.isNotBlank() } ?: if (isZh) "正在初始化..." else "Initializing..."
         Text(
             text = latestLog,
             style = MaterialTheme.typography.titleSmall,
@@ -275,7 +280,7 @@ private fun AgentThinkingContent(
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = "AI 规划顾问正在深度分析中",
+            text = if (isZh) "AI 规划顾问正在深度分析中" else "AI planner is analyzing your schedule",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -376,6 +381,7 @@ private fun AdviceList(
     onAdjustTaskTime: (Task, Long?, Long?) -> Unit,
     onAddTaskRoute: (Task, String?) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val shortTerm = try { JSONArray(advice.shortTermJson) } catch (e: Exception) { JSONArray() }
     val longTerm = try { JSONArray(advice.longTermJson) } catch (e: Exception) { JSONArray() }
 
@@ -402,14 +408,18 @@ private fun AdviceList(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "当前暂无待办或逾期任务",
+                            text = if (isZh) "当前暂无待办或逾期任务" else "No pending or overdue tasks",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "暂时没有需要调度的事项，可添加新任务或稍后刷新规划",
+                            text = if (isZh) {
+                                "暂时没有需要调度的事项，可添加新任务或稍后刷新规划"
+                            } else {
+                                "Nothing needs rescheduling right now — add a task or refresh later"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -420,7 +430,7 @@ private fun AdviceList(
         if (shortTerm.length() > 0) {
             item {
                 SectionHeader(
-                    title = "短期执行建议",
+                    title = if (isZh) "短期执行建议" else "Short-Term Action Plan",
                     icon = Icons.Rounded.Today,
                     color = MaterialTheme.colorScheme.primary,
                     count = shortTerm.length()
@@ -440,8 +450,8 @@ private fun AdviceList(
                 val suggestedDeadline = remember(item.toString()) {
                     parseSuggestedTime(item.optString("suggested_deadline", ""))
                 }
-                val suggestedTimeLabel = remember(suggestedStart, suggestedDeadline) {
-                    formatSuggestedWindow(suggestedStart, suggestedDeadline)
+                val suggestedTimeLabel = remember(suggestedStart, suggestedDeadline, isZh) {
+                    formatSuggestedWindow(suggestedStart, suggestedDeadline, isZh)
                 }
                 val suggestedDestination = item.optString("suggested_destination", "")
                     .takeIf { it.isNotBlank() && it != "null" }
@@ -497,7 +507,7 @@ private fun AdviceList(
         if (longTerm.length() > 0) {
             item {
                 SectionHeader(
-                    title = "长期规划策略",
+                    title = if (isZh) "长期规划策略" else "Long-Term Strategy",
                     icon = Icons.AutoMirrored.Rounded.EventNote,
                     color = MaterialTheme.colorScheme.secondary,
                     count = longTerm.length()
@@ -526,7 +536,7 @@ private fun AdviceList(
                         type = item.optString("advice_type"),
                         content = item.optString("content"),
                         info = if (item.optString("urgency").isNotBlank()) {
-                            "优先级: ${item.optString("urgency")}"
+                            if (isZh) "优先级: ${item.optString("urgency")}" else "Priority: ${item.optString("urgency")}"
                         } else "",
                         icon = getAdviceTypeIcon(item.optString("advice_type")),
                         accentColor = MaterialTheme.colorScheme.secondary,
@@ -560,7 +570,7 @@ private fun AdviceList(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "更新于 ${formatAdviceShortTime(advice.createdAt)}",
+                    text = if (isZh) "更新于 ${formatAdviceShortTime(advice.createdAt)}" else "Updated ${formatAdviceShortTime(advice.createdAt)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )
@@ -605,8 +615,9 @@ private fun SectionHeader(
             color = color.copy(alpha = 0.1f),
             shape = RoundedCornerShape(8.dp)
         ) {
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
             Text(
-                text = "${count}条",
+                text = if (isZh) "${count}条" else "$count",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = color,
@@ -647,6 +658,7 @@ private fun AdviceCard(
         1.dp,
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     )
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Column(modifier = Modifier.padding(20.dp)) {
             // 标题行
@@ -687,7 +699,7 @@ private fun AdviceCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "查看任务详情",
+                            contentDescription = if (isZh) "查看任务详情" else "View task details",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.size(16.dp)
                         )
@@ -783,7 +795,7 @@ private fun AdviceCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     relatedComposites.forEach { related ->
-                        val suffix = if (related.task.isDone) " (已完成)" else ""
+                        val suffix = if (related.task.isDone) (if (isZh) " (已完成)" else " (Done)") else ""
                         AdviceQuickActionChip(
                             label = "${related.task.title}$suffix",
                             icon = if (related.task.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.ChevronRight,
@@ -814,7 +826,7 @@ private fun AdviceCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "关联任务已完成",
+                            text = if (isZh) "关联任务已完成" else "Linked task completed",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -828,7 +840,11 @@ private fun AdviceCard(
                     actionType == "ROUTE" ||
                         !suggestedDestination.isNullOrBlank() ||
                         type.contains("出行") || type.contains("路线") || type.contains("交通") ||
-                        content.contains("前往") || content.contains("出发")
+                        content.contains("前往") || content.contains("出发") ||
+                        type.contains("route", ignoreCase = true) || type.contains("travel", ignoreCase = true) ||
+                        type.contains("commute", ignoreCase = true) || type.contains("transit", ignoreCase = true) ||
+                        content.contains("route", ignoreCase = true) || content.contains("travel", ignoreCase = true) ||
+                        content.contains("commute", ignoreCase = true) || content.contains("head to", ignoreCase = true)
                     )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -838,9 +854,9 @@ private fun AdviceCard(
                 ) {
                     if (onStartFocus != null) {
                         val focusLabel = if (suggestedFocusMinutes != null) {
-                            "开始专注 ${suggestedFocusMinutes}分"
+                            if (isZh) "开始专注 ${suggestedFocusMinutes}分" else "Focus ${suggestedFocusMinutes}m"
                         } else {
-                            "开始专注"
+                            if (isZh) "开始专注" else "Focus"
                         }
                         AdviceQuickActionChip(
                             label = focusLabel,
@@ -852,7 +868,7 @@ private fun AdviceCard(
                     }
                     if (onAiDecompose != null) {
                         AdviceQuickActionChip(
-                            label = "AI 拆解",
+                            label = if (isZh) "AI 拆解" else "AI Split",
                             icon = Icons.Rounded.AutoAwesome,
                             emphasized = actionType == "DECOMPOSE" || matchedComposite.subTasks.isEmpty(),
                             accentColor = accentColor,
@@ -861,7 +877,7 @@ private fun AdviceCard(
                     }
                     if (onAdjustTime != null) {
                         AdviceQuickActionChip(
-                            label = if (hasSuggestedTime) "应用建议时间" else "调整时间",
+                            label = if (hasSuggestedTime) (if (isZh) "应用建议时间" else "Apply Time") else (if (isZh) "调整时间" else "Reschedule"),
                             icon = Icons.Rounded.Schedule,
                             emphasized = actionType == "RESCHEDULE" || hasSuggestedTime,
                             accentColor = accentColor,
@@ -870,7 +886,7 @@ private fun AdviceCard(
                     }
                     if (isRouteRelevant && onAddRoute != null) {
                         AdviceQuickActionChip(
-                            label = "添加路线",
+                            label = if (isZh) "添加路线" else "Add Route",
                             icon = Icons.Rounded.Directions,
                             emphasized = actionType == "ROUTE" || !suggestedDestination.isNullOrBlank(),
                             accentColor = accentColor,
@@ -943,11 +959,11 @@ private fun AdviceQuickActionChip(
 }
 
 private val SHEET_SHORT_FMT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA)
+    DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
 
 private val SUGGESTED_TIME_PARSERS: List<DateTimeFormatter> = listOf(
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.CHINA),
-    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.CHINA),
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT),
+    DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.ROOT),
     DateTimeFormatter.ISO_LOCAL_DATE_TIME
 )
 
@@ -956,11 +972,18 @@ private fun formatAdviceShortTime(epochMillis: Long): String {
     return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(SHEET_SHORT_FMT)
 }
 
-private fun formatSuggestedWindow(start: Long?, deadline: Long?): String? {
+private fun formatSuggestedWindow(
+    start: Long?,
+    deadline: Long?,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): String? {
     return when {
-        start != null && deadline != null -> "建议时段: ${formatAdviceShortTime(start)} ~ ${formatAdviceShortTime(deadline)}"
-        start != null -> "建议开始: ${formatAdviceShortTime(start)}"
-        deadline != null -> "建议截止: ${formatAdviceShortTime(deadline)}"
+        start != null && deadline != null ->
+            (if (isZh) "建议时段: " else "Suggested: ") + "${formatAdviceShortTime(start)} ~ ${formatAdviceShortTime(deadline)}"
+        start != null ->
+            (if (isZh) "建议开始: " else "Suggested start: ") + formatAdviceShortTime(start)
+        deadline != null ->
+            (if (isZh) "建议截止: " else "Suggested end: ") + formatAdviceShortTime(deadline)
         else -> null
     }
 }
@@ -1026,14 +1049,20 @@ private fun parseSuggestedTime(raw: String?): Long? {
 }
 
 private fun getAdviceTypeIcon(type: String): ImageVector {
+    val lower = type.lowercase(Locale.ROOT)
     return when {
-        type.contains("出行") || type.contains("路线") || type.contains("交通") -> Icons.Rounded.Directions
-        type.contains("执行") || type.contains("建议") -> Icons.Rounded.TaskAlt
-        type.contains("统筹") || type.contains("安排") -> Icons.Rounded.Schedule
-        type.contains("风险") || type.contains("预警") -> Icons.Rounded.Warning
-        type.contains("规划") || type.contains("长期") -> Icons.AutoMirrored.Rounded.TrendingUp
-        type.contains("习惯") -> Icons.Rounded.Loop
-        type.contains("天气") -> Icons.Rounded.Cloud
+        type.contains("出行") || type.contains("路线") || type.contains("交通") ||
+            lower.contains("route") || lower.contains("travel") || lower.contains("commute") || lower.contains("transit") -> Icons.Rounded.Directions
+        type.contains("执行") || type.contains("建议") ||
+            lower.contains("action") || lower.contains("execute") || lower.contains("focus") -> Icons.Rounded.TaskAlt
+        type.contains("统筹") || type.contains("安排") ||
+            lower.contains("schedule") || lower.contains("coordinate") || lower.contains("batch") -> Icons.Rounded.Schedule
+        type.contains("风险") || type.contains("预警") ||
+            lower.contains("risk") || lower.contains("warn") || lower.contains("overdue") || lower.contains("urgent") -> Icons.Rounded.Warning
+        type.contains("规划") || type.contains("长期") ||
+            lower.contains("plan") || lower.contains("long") || lower.contains("strategy") -> Icons.AutoMirrored.Rounded.TrendingUp
+        type.contains("习惯") || lower.contains("habit") || lower.contains("pattern") -> Icons.Rounded.Loop
+        type.contains("天气") || lower.contains("weather") -> Icons.Rounded.Cloud
         else -> Icons.Rounded.Lightbulb
     }
 }
@@ -1060,8 +1089,9 @@ private fun RefreshErrorBanner(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
             Text(
-                text = "刷新失败，已保留上次建议：$errorMessage",
+                text = if (isZh) "刷新失败，已保留上次建议：$errorMessage" else "Refresh failed, showing previous advice: $errorMessage",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 maxLines = 2,
@@ -1072,7 +1102,7 @@ private fun RefreshErrorBanner(
                 onClick = onRetry,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
             ) {
-                Text("重试", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(if (isZh) "重试" else "Retry", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1083,6 +1113,7 @@ private fun EmptyAdviceView(
     onRefresh: () -> Unit,
     errorMessage: String? = null
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val isError = !errorMessage.isNullOrBlank()
     Column(
         modifier = Modifier
@@ -1109,14 +1140,14 @@ private fun EmptyAdviceView(
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = if (isError) "日程建议生成失败" else "尚未生成日程建议",
+            text = if (isError) (if (isZh) "日程建议生成失败" else "Schedule advice failed") else (if (isZh) "尚未生成日程建议" else "No schedule advice yet"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = errorMessage ?: "AI 将根据您的任务和画像生成个性化建议",
+            text = errorMessage ?: if (isZh) "AI 将根据您的任务和画像生成个性化建议" else "AI generates personalized advice from your tasks and profile",
             style = MaterialTheme.typography.bodySmall,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1132,7 +1163,7 @@ private fun EmptyAdviceView(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(if (isError) "重新生成" else "立即智能规划")
+            Text(if (isError) (if (isZh) "重新生成" else "Regenerate") else (if (isZh) "立即智能规划" else "Generate Plan"))
         }
     }
 }

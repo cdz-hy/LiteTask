@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,7 @@ import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.ui.components.AgentThinkingOverlay
 import com.litetask.app.ui.components.SegmentedTabBar
 import com.litetask.app.ui.components.formatFocusDurationShort
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,6 +52,7 @@ fun UserDataScreen(
     viewModel: UserDataViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     
     // 防抖状态
     var isNavigating by remember { mutableStateOf(false) }
@@ -60,7 +63,7 @@ fun UserDataScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("数据分析与个人画像") },
+                title = { Text(if (isZh) "数据分析与个人画像" else "Insights & Profile") },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -71,7 +74,7 @@ fun UserDataScreen(
                         },
                         enabled = !isNavigating
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isZh) "返回" else "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -86,7 +89,7 @@ fun UserDataScreen(
                 .padding(paddingValues)
         ) {
             SegmentedTabBar(
-                tabs = listOf("数据概览", "画像与足迹"),
+                tabs = if (isZh) listOf("数据概览", "画像与足迹") else listOf("Overview", "Profile & Places"),
                 selectedIndex = selectedTab,
                 onSelectTab = { selectedTab = it },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -179,11 +182,11 @@ fun UserDataScreen(
     uiState.error?.let { error ->
         AlertDialog(
             onDismissRequest = { viewModel.clearError() },
-            title = { Text("错误") },
+            title = { Text(if (isZh) "错误" else "Error") },
             text = { Text(error) },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearError() }) {
-                    Text("确定")
+                    Text(if (isZh) "确定" else "OK")
                 }
             }
         )
@@ -205,6 +208,7 @@ fun ProfileAnalysisSheet(
     onRetry: () -> Unit
 ) {
     if (!visible) return
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -245,17 +249,17 @@ fun ProfileAnalysisSheet(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "智能个人画像",
+                            text = if (isZh) "智能个人画像" else "Smart User Profile",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = when {
-                                isAnalyzing -> "多维度行为习惯与专注节律推理中"
-                                completedProfile != null -> "分析完成 · 已同步为最新个人画像"
-                                errorMessage != null -> "分析未能完成，请重试或检查配置"
-                                else -> "AI 画像分析"
+                                isAnalyzing -> if (isZh) "多维度行为习惯与专注节律推理中" else "Inferring behavior patterns and focus rhythm"
+                                completedProfile != null -> if (isZh) "分析完成 · 已同步为最新个人画像" else "Complete · Synced as latest profile"
+                                errorMessage != null -> if (isZh) "分析未能完成，请重试或检查配置" else "Analysis failed — retry or check settings"
+                                else -> if (isZh) "AI 画像分析" else "AI Profile Analysis"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -266,7 +270,7 @@ fun ProfileAnalysisSheet(
                 FilledTonalIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "关闭",
+                        contentDescription = if (isZh) "关闭" else "Close",
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -297,7 +301,11 @@ fun ProfileAnalysisSheet(
                                     visible = true,
                                     status = status,
                                     logs = logs,
-                                    subtitle = "正在结合任务完成度、出行路线与专注习惯综合建模...",
+                                    subtitle = if (isZh) {
+                                        "正在结合任务完成度、出行路线与专注习惯综合建模..."
+                                    } else {
+                                        "Modeling from task completion, routes, and focus habits..."
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp)
@@ -308,7 +316,7 @@ fun ProfileAnalysisSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Text("取消分析")
+                                    Text(if (isZh) "取消分析" else "Cancel")
                                 }
                             }
                         }
@@ -325,7 +333,7 @@ fun ProfileAnalysisSheet(
 
                         else -> {
                             ProfileAnalysisErrorContent(
-                                errorMessage = err ?: "画像分析未返回有效结果，请稍后重试",
+                                errorMessage = err ?: if (isZh) "画像分析未返回有效结果，请稍后重试" else "No valid profile returned; please try again",
                                 logs = logs,
                                 onRetry = onRetry,
                                 onDismiss = onDismiss
@@ -347,6 +355,7 @@ private fun ProfileAnalysisSuccessContent(
     onRetry: () -> Unit,
     onDone: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var logsExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
 
     Column(
@@ -374,7 +383,7 @@ private fun ProfileAnalysisSuccessContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "画像已更新",
+                        text = if (isZh) "画像已更新" else "Profile Updated",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -413,10 +422,10 @@ private fun ProfileAnalysisSuccessContent(
                 }
 
                 val habitTags = listOfNotNull(
-                    profile.executionRhythm?.takeIf { it.isNotBlank() }?.let { "节奏: $it" },
-                    profile.travelPreference?.takeIf { it.isNotBlank() }?.let { "出行: $it" },
-                    profile.aiTone?.takeIf { it.isNotBlank() }?.let { "语气: $it" },
-                    profile.categoryFocus?.takeIf { it.isNotBlank() }?.let { "重心: $it" }
+                    profile.executionRhythm?.takeIf { it.isNotBlank() }?.let { if (isZh) "节奏: $it" else "Rhythm: $it" },
+                    profile.travelPreference?.takeIf { it.isNotBlank() }?.let { if (isZh) "出行: $it" else "Travel: $it" },
+                    profile.aiTone?.takeIf { it.isNotBlank() }?.let { if (isZh) "语气: $it" else "Tone: $it" },
+                    profile.categoryFocus?.takeIf { it.isNotBlank() }?.let { if (isZh) "重心: $it" else "Focus: $it" }
                 )
                 if (habitTags.isNotEmpty()) {
                     FlowRow(
@@ -437,24 +446,24 @@ private fun ProfileAnalysisSuccessContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ProfileDeltaScoreCard(
-                label = "规划能力",
+                label = if (isZh) "规划能力" else "Planning",
                 score = profile.planAbility,
                 previousScore = previousProfile?.planAbility,
-                description = planAbilityLabel(profile.planAbility),
+                description = planAbilityLabel(profile.planAbility, isZh),
                 modifier = Modifier.weight(1f)
             )
             ProfileDeltaScoreCard(
-                label = "压力指数",
+                label = if (isZh) "压力指数" else "Stress",
                 score = profile.stressLevel,
                 previousScore = previousProfile?.stressLevel,
-                description = stressLevelLabel(profile.stressLevel),
+                description = stressLevelLabel(profile.stressLevel, isZh),
                 modifier = Modifier.weight(1f)
             )
             ProfileDeltaScoreCard(
-                label = "拖延指数",
+                label = if (isZh) "拖延指数" else "Delay",
                 score = profile.delayIndex,
                 previousScore = previousProfile?.delayIndex,
-                description = delayIndexLabel(profile.delayIndex),
+                description = delayIndexLabel(profile.delayIndex, isZh),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -484,14 +493,14 @@ private fun ProfileAnalysisSuccessContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("重新分析")
+                Text(if (isZh) "重新分析" else "Re-analyze")
             }
             Button(
                 onClick = onDone,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("完成查看")
+                Text(if (isZh) "完成查看" else "Done")
             }
         }
     }
@@ -504,6 +513,7 @@ private fun ProfileAnalysisErrorContent(
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var logsExpanded by remember { mutableStateOf(false) }
 
     Column(
@@ -530,7 +540,7 @@ private fun ProfileAnalysisErrorContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "画像分析未能完成",
+                        text = if (isZh) "画像分析未能完成" else "Profile Analysis Failed",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onErrorContainer
@@ -561,7 +571,7 @@ private fun ProfileAnalysisErrorContent(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("关闭")
+                Text(if (isZh) "关闭" else "Close")
             }
             Button(
                 onClick = onRetry,
@@ -574,7 +584,7 @@ private fun ProfileAnalysisErrorContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("立即重试")
+                Text(if (isZh) "立即重试" else "Retry")
             }
         }
     }
@@ -663,8 +673,9 @@ private fun AnalysisLogAccordion(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isZh = AppLocaleManager.isChinese(LocalContext.current)
                 Text(
-                    text = "查看 AI 推理过程（${logs.size} 条）",
+                    text = if (isZh) "查看 AI 推理过程（${logs.size} 条）" else "View AI reasoning (${logs.size})",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -745,8 +756,9 @@ private fun DataCard(
 
 @Composable
 fun ObjectiveDataCard(statistics: TaskStatistics) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     DataCard(
-        title = "任务统计",
+        title = if (isZh) "任务统计" else "Task Stats",
         icon = Icons.Default.Assessment,
         headerColor = MaterialTheme.colorScheme.primary,
         action = {
@@ -766,7 +778,7 @@ fun ObjectiveDataCard(statistics: TaskStatistics) {
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "AI 解析 ${statistics.aiAnalysisCount} 次",
+                        text = if (isZh) "AI 解析 ${statistics.aiAnalysisCount} 次" else "${statistics.aiAnalysisCount} AI parses",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -782,25 +794,25 @@ fun ObjectiveDataCard(statistics: TaskStatistics) {
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 StatItemCompact(
-                    label = "总任务",
+                    label = if (isZh) "总任务" else "Total",
                     value = statistics.totalTasks.toString(),
                     icon = Icons.Default.Task,
                     color = MaterialTheme.colorScheme.primary
                 )
                 StatItemCompact(
-                    label = "已完成",
+                    label = if (isZh) "已完成" else "Done",
                     value = statistics.completedTasks.toString(),
                     icon = Icons.Default.CheckCircle,
                     color = Color(0xFF4CAF50)
                 )
                 StatItemCompact(
-                    label = "进行中",
+                    label = if (isZh) "进行中" else "Active",
                     value = statistics.activeTasks.toString(),
                     icon = Icons.Default.PlayArrow,
                     color = Color(0xFF2196F3)
                 )
                 StatItemCompact(
-                    label = "子任务",
+                    label = if (isZh) "子任务" else "Subtasks",
                     value = "${statistics.completedSubTasks}/${statistics.totalSubTasks}",
                     icon = Icons.AutoMirrored.Filled.List,
                     color = MaterialTheme.colorScheme.secondary
@@ -819,7 +831,7 @@ fun ObjectiveDataCard(statistics: TaskStatistics) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("任务完成率", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (isZh) "任务完成率" else "Completion Rate", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${(percentage * 100).toInt()}%",
                         style = MaterialTheme.typography.bodyMedium,
@@ -846,7 +858,7 @@ fun ObjectiveDataCard(statistics: TaskStatistics) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("按时完成率", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (isZh) "按时完成率" else "On-Time Rate", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${statistics.onTimeCompletedTasks} / ${statistics.completedTasks} (${(onTimePercentage * 100).toInt()}%)",
                         style = MaterialTheme.typography.bodyMedium,
@@ -902,9 +914,10 @@ fun StatItemCompact(
 
 @Composable
 fun FocusStatsCard(focusStats: FocusStats) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val tealColor = Color(0xFF00897B)
     DataCard(
-        title = "专注统计",
+        title = if (isZh) "专注统计" else "Focus Stats",
         icon = Icons.Default.Timer,
         headerColor = tealColor
     ) {
@@ -914,26 +927,26 @@ fun FocusStatsCard(focusStats: FocusStats) {
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 StatItemCompact(
-                    label = "今日专注",
-                    value = formatFocusStatValue(focusStats.todayFocusSeconds),
+                    label = if (isZh) "今日专注" else "Today",
+                    value = formatFocusStatValue(focusStats.todayFocusSeconds, isZh),
                     icon = Icons.Default.Today,
                     color = tealColor
                 )
                 StatItemCompact(
-                    label = "近7天",
-                    value = formatFocusStatValue(focusStats.weekFocusSeconds),
+                    label = if (isZh) "近7天" else "7 Days",
+                    value = formatFocusStatValue(focusStats.weekFocusSeconds, isZh),
                     icon = Icons.Default.DateRange,
                     color = MaterialTheme.colorScheme.primary
                 )
                 StatItemCompact(
-                    label = "累计时长",
-                    value = formatFocusStatValue(focusStats.totalFocusSeconds),
+                    label = if (isZh) "累计时长" else "Total",
+                    value = formatFocusStatValue(focusStats.totalFocusSeconds, isZh),
                     icon = Icons.Default.Schedule,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 StatItemCompact(
-                    label = "专注次数",
-                    value = "${focusStats.sessionCount}次",
+                    label = if (isZh) "专注次数" else "Sessions",
+                    value = if (isZh) "${focusStats.sessionCount}次" else "${focusStats.sessionCount}",
                     icon = Icons.Default.Timelapse,
                     color = MaterialTheme.colorScheme.tertiary
                 )
@@ -941,7 +954,11 @@ fun FocusStatsCard(focusStats: FocusStats) {
 
             if (focusStats.sessionCount == 0 && focusStats.topFocusTasks.isEmpty()) {
                 Text(
-                    text = "暂无专注记录，点击任务详情里的「开始专注」或侧边栏「专注计时器」即可累计真实耗时。",
+                    text = if (isZh) {
+                        "暂无专注记录，点击任务详情里的「开始专注」或侧边栏「专注计时器」即可累计真实耗时。"
+                    } else {
+                        "No focus sessions yet. Start a timer from any task or the sidebar."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -949,7 +966,7 @@ fun FocusStatsCard(focusStats: FocusStats) {
                 if (focusStats.topFocusTasks.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     Text(
-                        text = "任务专注排行",
+                        text = if (isZh) "任务专注排行" else "Top Focused Tasks",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -995,12 +1012,12 @@ fun FocusStatsCard(focusStats: FocusStats) {
                 if (focusStats.recentSessions.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     Text(
-                        text = "最近专注记录",
+                        text = if (isZh) "最近专注记录" else "Recent Sessions",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+                    val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.ROOT) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         focusStats.recentSessions.forEach { session ->
                             Row(
@@ -1010,13 +1027,17 @@ fun FocusStatsCard(focusStats: FocusStats) {
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(
-                                        text = session.taskTitle.ifBlank { "自由专注" },
+                                        text = session.taskTitle.ifBlank { if (isZh) "自由专注" else "Free Focus" },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val modeLabel = if (session.mode == "POMODORO") "番茄钟" else "正计时"
+                                    val modeLabel = if (session.mode == "POMODORO") {
+                                        if (isZh) "番茄钟" else "Pomodoro"
+                                    } else {
+                                        if (isZh) "正计时" else "Stopwatch"
+                                    }
                                     Text(
                                         text = "$modeLabel · ${dateFormat.format(Date(session.startedAt))}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -1044,8 +1065,8 @@ fun FocusStatsCard(focusStats: FocusStats) {
     }
 }
 
-private fun formatFocusStatValue(seconds: Long): String {
-    return if (seconds <= 0L) "0分钟" else formatFocusDurationShort(seconds)
+private fun formatFocusStatValue(seconds: Long, isZh: Boolean = AppLocaleManager.isChinese()): String {
+    return if (seconds <= 0L) (if (isZh) "0分钟" else "0m") else formatFocusDurationShort(seconds)
 }
 
 @Composable
@@ -1058,22 +1079,27 @@ fun LocationStatsCard(
     onClearLocations: () -> Unit
 ) {
     var showManageDialog by remember { mutableStateOf(false) }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
 
     DataCard(
-        title = "常去地点足迹",
+        title = if (isZh) "常去地点足迹" else "Frequent Places",
         icon = Icons.Default.Place,
         headerColor = MaterialTheme.colorScheme.tertiary,
         action = if (allLocations.isNotEmpty()) {
             {
                 TextButton(onClick = { showManageDialog = true }) {
-                    Text("管理 (${allLocations.size})")
+                    Text(if (isZh) "管理 (${allLocations.size})" else "Manage (${allLocations.size})")
                 }
             }
         } else null
     ) {
         if (locationStats.totalLocations == 0) {
             Text(
-                "暂无地点足迹记录。确认添加带有地址的任务，或用助手查询周边后，常在地和常去地会保存在本机。",
+                if (isZh) {
+                    "暂无地点足迹记录。确认添加带有地址的任务，或用助手查询周边后，常在地和常去地会保存在本机。"
+                } else {
+                    "No saved places yet. Add tasks with routes or check nearby places with AI to track your frequent spots."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp)
@@ -1086,20 +1112,20 @@ fun LocationStatsCard(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     LocationStatItem(
-                        label = "总地点数",
+                        label = if (isZh) "总地点数" else "Total",
                         value = locationStats.totalLocations.toString(),
                         icon = Icons.Default.LocationOn,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     LocationStatItem(
-                        label = "常在地",
-                        value = locationStats.topOrigins.firstOrNull()?.name ?: "暂无数据",
+                        label = if (isZh) "常在地" else "Top Origin",
+                        value = locationStats.topOrigins.firstOrNull()?.name ?: if (isZh) "暂无数据" else "N/A",
                         icon = Icons.Default.Home,
                         color = MaterialTheme.colorScheme.primary
                     )
                     LocationStatItem(
-                        label = "常去地",
-                        value = locationStats.topDestinations.firstOrNull()?.name ?: "暂无数据",
+                        label = if (isZh) "常去地" else "Top Dest",
+                        value = locationStats.topDestinations.firstOrNull()?.name ?: if (isZh) "暂无数据" else "N/A",
                         icon = Icons.Default.Flag,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -1119,7 +1145,7 @@ fun LocationStatsCard(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "常在地 (出发地)",
+                                if (isZh) "常在地 (出发地)" else "Frequent Origins",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -1150,7 +1176,7 @@ fun LocationStatsCard(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "常去地 (目的地)",
+                                if (isZh) "常去地 (目的地)" else "Frequent Destinations",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.secondary
@@ -1199,24 +1225,25 @@ private fun ManageLocationsDialog(
     var selectedType by remember { mutableStateOf(UserLocationEntity.TYPE_FREQUENT) }
     var mergingSource by remember { mutableStateOf<UserLocationEntity?>(null) }
     var confirmClearAll by remember { mutableStateOf(false) }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
 
     if (editingLocation != null) {
         val target = editingLocation!!
         AlertDialog(
             onDismissRequest = { editingLocation = null },
-            title = { Text("编辑地点信息") },
+            title = { Text(if (isZh) "编辑地点信息" else "Edit Place") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = renameText,
                         onValueChange = { renameText = it },
-                        label = { Text("地点名称") },
+                        label = { Text(if (isZh) "地点名称" else "Place Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "地点标签（帮助 AI 更懂你的生活圈）",
+                            text = if (isZh) "地点标签（帮助 AI 更懂你的生活圈）" else "Place Tag (helps AI understand your context)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1228,7 +1255,7 @@ private fun ManageLocationsDialog(
                                 FilterChip(
                                     selected = selectedType == typeOption,
                                     onClick = { selectedType = typeOption },
-                                    label = { Text(typeOption) }
+                                    label = { Text(UserLocationEntity.localizedTypeLabel(typeOption, isZh)) }
                                 )
                             }
                         }
@@ -1245,12 +1272,12 @@ private fun ManageLocationsDialog(
                     },
                     enabled = renameText.isNotBlank()
                 ) {
-                    Text("保存")
+                    Text(if (isZh) "保存" else "Save")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingLocation = null }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1261,11 +1288,15 @@ private fun ManageLocationsDialog(
         val candidates = locations.filter { it.id != source.id }
         AlertDialog(
             onDismissRequest = { mergingSource = null },
-            title = { Text("合并到已有地点") },
+            title = { Text(if (isZh) "合并到已有地点" else "Merge Place") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "选择要将「${source.name}」并入的目标地点（合并后将保留目标名称和标签，并累加记录次数）：",
+                        text = if (isZh) {
+                            "选择要将「${source.name}」并入的目标地点（合并后将保留目标名称和标签，并累加记录次数）："
+                        } else {
+                            "Select the target place to merge \"${source.name}\" into (keeps target name & tag, combines visit counts):"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1302,7 +1333,11 @@ private fun ManageLocationsDialog(
                                         )
                                     }
                                     Text(
-                                        text = "出发 ${candidate.originCount} 次 · 到达 ${candidate.destinationCount} 次",
+                                        text = if (isZh) {
+                                            "出发 ${candidate.originCount} 次 · 到达 ${candidate.destinationCount} 次"
+                                        } else {
+                                            "Origin ×${candidate.originCount} · Dest ×${candidate.destinationCount}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1314,7 +1349,7 @@ private fun ManageLocationsDialog(
             },
             confirmButton = {
                 TextButton(onClick = { mergingSource = null }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1323,8 +1358,16 @@ private fun ManageLocationsDialog(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = { Text("清空全部地点足迹") },
-            text = { Text("确定删除全部 ${locations.size} 条本地常去地点记录吗？此操作无法撤销。") },
+            title = { Text(if (isZh) "清空全部地点足迹" else "Clear All Places") },
+            text = {
+                Text(
+                    if (isZh) {
+                        "确定删除全部 ${locations.size} 条本地常去地点记录吗？此操作无法撤销。"
+                    } else {
+                        "Delete all ${locations.size} saved places? This action cannot be undone."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1334,12 +1377,12 @@ private fun ManageLocationsDialog(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("确认清空")
+                    Text(if (isZh) "确认清空" else "Clear All")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearAll = false }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1347,10 +1390,10 @@ private fun ManageLocationsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("管理所有地点 (${locations.size})") },
+        title = { Text(if (isZh) "管理所有地点 (${locations.size})" else "Manage Places (${locations.size})") },
         text = {
             if (locations.isEmpty()) {
-                Text("暂无地点记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (isZh) "暂无地点记录" else "No places recorded", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Column(
                     modifier = Modifier
@@ -1396,7 +1439,11 @@ private fun ManageLocationsDialog(
                                         )
                                     }
                                     Text(
-                                        text = "出发 ${loc.originCount} 次 · 到达 ${loc.destinationCount} 次",
+                                        text = if (isZh) {
+                                            "出发 ${loc.originCount} 次 · 到达 ${loc.destinationCount} 次"
+                                        } else {
+                                            "Origin ×${loc.originCount} · Dest ×${loc.destinationCount}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1407,7 +1454,7 @@ private fun ManageLocationsDialog(
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                         modifier = Modifier.heightIn(min = 32.dp)
                                     ) {
-                                        Text("合并", style = MaterialTheme.typography.labelMedium)
+                                        Text(if (isZh) "合并" else "Merge", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 IconButton(
@@ -1419,14 +1466,14 @@ private fun ManageLocationsDialog(
                                 ) {
                                     Icon(
                                         Icons.Default.Edit,
-                                        contentDescription = "编辑",
+                                        contentDescription = if (isZh) "编辑" else "Edit",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 IconButton(onClick = { onDelete(loc.id) }) {
                                     Icon(
                                         Icons.Default.DeleteOutline,
-                                        contentDescription = "删除",
+                                        contentDescription = if (isZh) "删除" else "Delete",
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1443,13 +1490,13 @@ private fun ManageLocationsDialog(
                     onClick = { confirmClearAll = true },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("清空全部")
+                    Text(if (isZh) "清空全部" else "Clear All")
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("关闭")
+                Text(if (isZh) "关闭" else "Close")
             }
         }
     )
@@ -1457,12 +1504,13 @@ private fun ManageLocationsDialog(
 
 @Composable
 private fun LocationTypeBadge(locationType: String) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.primaryContainer
     ) {
         Text(
-            text = locationType,
+            text = UserLocationEntity.localizedTypeLabel(locationType, isZh),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1551,6 +1599,7 @@ fun LocationItem(
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
+        val isZh = AppLocaleManager.isChinese(LocalContext.current)
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1562,7 +1611,7 @@ fun LocationItem(
                 color = color
             )
             Text(
-                text = "次",
+                text = if (isZh) "次" else "visits",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1604,8 +1653,10 @@ fun UserProfileCard(
         }
     }
 
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+
     DataCard(
-        title = "用户画像",
+        title = if (isZh) "用户画像" else "User Profile",
         icon = Icons.Default.Person,
         headerColor = MaterialTheme.colorScheme.secondary,
         action = {
@@ -1614,7 +1665,7 @@ fun UserProfileCard(
                     IconButton(onClick = { showHistoryDialog = true }) {
                         Icon(
                             Icons.Default.History,
-                            contentDescription = "画像历史记录"
+                            contentDescription = if (isZh) "画像历史记录" else "Profile history"
                         )
                     }
                 }
@@ -1628,7 +1679,7 @@ fun UserProfileCard(
                 ) {
                     Icon(
                         if (isEditing) Icons.Default.Close else Icons.Default.Edit,
-                        contentDescription = if (isEditing) "取消编辑" else "编辑"
+                        contentDescription = if (isEditing) (if (isZh) "取消编辑" else "Cancel editing") else (if (isZh) "编辑" else "Edit")
                     )
                 }
             }
@@ -1661,7 +1712,7 @@ fun UserProfileCard(
                             modifier = Modifier.weight(1f),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                         ) {
-                            Text("取消")
+                            Text(if (isZh) "取消" else "Cancel")
                         }
                         Button(
                             onClick = {
@@ -1673,7 +1724,7 @@ fun UserProfileCard(
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("保存修改")
+                            Text(if (isZh) "保存修改" else "Save")
                         }
                     }
                 }
@@ -1701,14 +1752,23 @@ private fun ProfileHistoryDialog(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var confirmClearAll by remember { mutableStateOf(false) }
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT) }
 
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = { Text("清空全部用户画像") },
-            text = { Text("确定要清空所有历史和当前画像快照吗？清空后日程建议将不再参考旧画像，直到您重新生成或填写。") },
+            title = { Text(if (isZh) "清空全部用户画像" else "Clear All Profiles") },
+            text = {
+                Text(
+                    if (isZh) {
+                        "确定要清空所有历史和当前画像快照吗？清空后日程建议将不再参考旧画像，直到您重新生成或填写。"
+                    } else {
+                        "Clear all profile snapshots? Schedule advice won't reference old profiles until regenerated or edited."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1718,12 +1778,12 @@ private fun ProfileHistoryDialog(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("确认清空")
+                    Text(if (isZh) "确认清空" else "Clear All")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearAll = false }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1731,10 +1791,10 @@ private fun ProfileHistoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("画像演变记录 (${history.size})") },
+        title = { Text(if (isZh) "画像演变记录 (${history.size})" else "Profile History (${history.size})") },
         text = {
             if (history.isEmpty()) {
-                Text("暂无画像历史记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (isZh) "暂无画像历史记录" else "No profile history yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Column(
                     modifier = Modifier
@@ -1761,10 +1821,18 @@ private fun ProfileHistoryDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val sourceTag = if (item.source == UserProfileHistoryEntity.SOURCE_MANUAL) "手动修订" else "AI分析"
+                                    val sourceTag = if (item.source == UserProfileHistoryEntity.SOURCE_MANUAL) {
+                                        if (isZh) "手动修订" else "Manual"
+                                    } else {
+                                        if (isZh) "AI分析" else "AI"
+                                    }
                                     Text(
-                                        text = if (index == 0) "当前生效 · $sourceTag · ${dateFormat.format(Date(item.createdAt))}"
-                                        else "$sourceTag · ${dateFormat.format(Date(item.createdAt))}",
+                                        text = if (index == 0) {
+                                            if (isZh) "当前生效 · $sourceTag · ${dateFormat.format(Date(item.createdAt))}"
+                                            else "Active · $sourceTag · ${dateFormat.format(Date(item.createdAt))}"
+                                        } else {
+                                            "$sourceTag · ${dateFormat.format(Date(item.createdAt))}"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -1775,7 +1843,7 @@ private fun ProfileHistoryDialog(
                                     ) {
                                         Icon(
                                             Icons.Default.DeleteOutline,
-                                            contentDescription = "删除此条快照",
+                                            contentDescription = if (isZh) "删除此条快照" else "Delete snapshot",
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -1785,7 +1853,7 @@ private fun ProfileHistoryDialog(
                                     text = listOfNotNull(
                                         item.identity?.takeIf { it.isNotBlank() },
                                         item.industry?.takeIf { it.isNotBlank() }
-                                    ).joinToString(" · ").ifBlank { "未填写身份" },
+                                    ).joinToString(" · ").ifBlank { if (isZh) "未填写身份" else "Role not set" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -1797,7 +1865,11 @@ private fun ProfileHistoryDialog(
                                     )
                                 }
                                 Text(
-                                    text = "规划 ${item.planAbility}/5 · 压力 ${item.stressLevel}/5 · 拖延 ${item.delayIndex}/5",
+                                    text = if (isZh) {
+                                        "规划 ${item.planAbility}/5 · 压力 ${item.stressLevel}/5 · 拖延 ${item.delayIndex}/5"
+                                    } else {
+                                        "Plan ${item.planAbility}/5 · Stress ${item.stressLevel}/5 · Delay ${item.delayIndex}/5"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1813,13 +1885,13 @@ private fun ProfileHistoryDialog(
                     onClick = { confirmClearAll = true },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("清空画像")
+                    Text(if (isZh) "清空画像" else "Clear History")
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("关闭")
+                Text(if (isZh) "关闭" else "Close")
             }
         }
     )
@@ -1830,11 +1902,12 @@ fun ProfileEditFields(
     profile: UserProfileHistoryEntity,
     onProfileChange: (UserProfileHistoryEntity) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         // 第一组：基本身份信息
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "基本身份",
+                if (isZh) "基本身份" else "Basic Identity",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
@@ -1843,8 +1916,8 @@ fun ProfileEditFields(
                 OutlinedTextField(
                     value = profile.identity ?: "",
                     onValueChange = { onProfileChange(profile.copy(identity = it)) },
-                    label = { Text("身份") },
-                    placeholder = { Text("学生...") },
+                    label = { Text(if (isZh) "身份" else "Role") },
+                    placeholder = { Text(if (isZh) "学生..." else "e.g., Student...") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -1852,8 +1925,8 @@ fun ProfileEditFields(
                 OutlinedTextField(
                     value = profile.industry ?: "",
                     onValueChange = { onProfileChange(profile.copy(industry = it)) },
-                    label = { Text("行业") },
-                    placeholder = { Text("IT...") },
+                    label = { Text(if (isZh) "行业" else "Industry") },
+                    placeholder = { Text(if (isZh) "IT..." else "e.g., Tech...") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -1864,7 +1937,7 @@ fun ProfileEditFields(
         // 第二组：行为与偏好
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "行为偏好",
+                if (isZh) "行为偏好" else "Behavior & Preferences",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
@@ -1872,8 +1945,8 @@ fun ProfileEditFields(
             OutlinedTextField(
                 value = profile.personality ?: "",
                 onValueChange = { onProfileChange(profile.copy(personality = it)) },
-                label = { Text("综合性格特点") },
-                placeholder = { Text("如完美主义、实干派") },
+                label = { Text(if (isZh) "综合性格特点" else "Personality Traits") },
+                placeholder = { Text(if (isZh) "如完美主义、实干派" else "e.g., Detail-oriented, proactive") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
             )
@@ -1882,7 +1955,7 @@ fun ProfileEditFields(
                 OutlinedTextField(
                     value = profile.travelPreference ?: "",
                     onValueChange = { onProfileChange(profile.copy(travelPreference = it)) },
-                    label = { Text("出行偏好") },
+                    label = { Text(if (isZh) "出行偏好" else "Travel Preference") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -1890,7 +1963,7 @@ fun ProfileEditFields(
                 OutlinedTextField(
                     value = profile.executionRhythm ?: "",
                     onValueChange = { onProfileChange(profile.copy(executionRhythm = it)) },
-                    label = { Text("执行节奏") },
+                    label = { Text(if (isZh) "执行节奏" else "Execution Rhythm") },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -1900,8 +1973,8 @@ fun ProfileEditFields(
             OutlinedTextField(
                 value = profile.aiTone ?: "",
                 onValueChange = { onProfileChange(profile.copy(aiTone = it)) },
-                label = { Text("AI 反馈语气偏好") },
-                placeholder = { Text("温和、严厉、极简干练") },
+                label = { Text(if (isZh) "AI 反馈语气偏好" else "AI Feedback Tone") },
+                placeholder = { Text(if (isZh) "温和、严厉、极简干练" else "Gentle, direct, concise") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -1913,55 +1986,88 @@ fun ProfileEditFields(
         // 第三组：能力分值
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "能力与状态指数",
+                if (isZh) "能力与状态指数" else "Ability & Status Scores",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
             ProfileSliderField(
-                label = "规划能力 (1较弱 ~ 5极强)",
+                label = if (isZh) "规划能力 (1较弱 ~ 5极强)" else "Planning Ability (1 Low ~ 5 High)",
                 value = profile.planAbility,
-                levelDescription = planAbilityLabel(profile.planAbility)
+                levelDescription = planAbilityLabel(profile.planAbility, isZh)
             ) { onProfileChange(profile.copy(planAbility = it)) }
             ProfileSliderField(
-                label = "当前压力指数 (1轻松 ~ 5极大)",
+                label = if (isZh) "当前压力指数 (1轻松 ~ 5极大)" else "Stress Level (1 Relaxed ~ 5 Extreme)",
                 value = profile.stressLevel,
-                levelDescription = stressLevelLabel(profile.stressLevel)
+                levelDescription = stressLevelLabel(profile.stressLevel, isZh)
             ) { onProfileChange(profile.copy(stressLevel = it)) }
             ProfileSliderField(
-                label = "拖延指数 (1极自律 ~ 5较严重)",
+                label = if (isZh) "拖延指数 (1极自律 ~ 5较严重)" else "Procrastination (1 Disciplined ~ 5 Severe)",
                 value = profile.delayIndex,
-                levelDescription = delayIndexLabel(profile.delayIndex)
+                levelDescription = delayIndexLabel(profile.delayIndex, isZh)
             ) { onProfileChange(profile.copy(delayIndex = it)) }
         }
     }
 }
 
-private fun planAbilityLabel(score: Int): String = when (score) {
-    1 -> "较弱"
-    2 -> "一般"
-    3 -> "良好"
-    4 -> "较强"
-    5 -> "极强"
-    else -> "一般"
+private fun planAbilityLabel(score: Int, isZh: Boolean = AppLocaleManager.isChinese()): String = if (isZh) {
+    when (score) {
+        1 -> "较弱"
+        2 -> "一般"
+        3 -> "良好"
+        4 -> "较强"
+        5 -> "极强"
+        else -> "一般"
+    }
+} else {
+    when (score) {
+        1 -> "Weak"
+        2 -> "Fair"
+        3 -> "Good"
+        4 -> "Strong"
+        5 -> "Excellent"
+        else -> "Fair"
+    }
 }
 
-private fun stressLevelLabel(score: Int): String = when (score) {
-    1 -> "轻松从容"
-    2 -> "较为松弛"
-    3 -> "适中可控"
-    4 -> "较为紧张"
-    5 -> "压力极大"
-    else -> "适中"
+private fun stressLevelLabel(score: Int, isZh: Boolean = AppLocaleManager.isChinese()): String = if (isZh) {
+    when (score) {
+        1 -> "轻松从容"
+        2 -> "较为松弛"
+        3 -> "适中可控"
+        4 -> "较为紧张"
+        5 -> "压力极大"
+        else -> "适中"
+    }
+} else {
+    when (score) {
+        1 -> "Calm"
+        2 -> "Relaxed"
+        3 -> "Moderate"
+        4 -> "Tense"
+        5 -> "Extreme"
+        else -> "Moderate"
+    }
 }
 
-private fun delayIndexLabel(score: Int): String = when (score) {
-    1 -> "极度自律"
-    2 -> "基本准时"
-    3 -> "偶有拖延"
-    4 -> "较常拖延"
-    5 -> "经常踩点/逾期"
-    else -> "一般"
+private fun delayIndexLabel(score: Int, isZh: Boolean = AppLocaleManager.isChinese()): String = if (isZh) {
+    when (score) {
+        1 -> "极度自律"
+        2 -> "基本准时"
+        3 -> "偶有拖延"
+        4 -> "较常拖延"
+        5 -> "经常踩点/逾期"
+        else -> "一般"
+    }
+} else {
+    when (score) {
+        1 -> "Disciplined"
+        2 -> "On Time"
+        3 -> "Occasional"
+        4 -> "Frequent"
+        5 -> "Severe"
+        else -> "Moderate"
+    }
 }
 
 @Composable
@@ -1998,6 +2104,7 @@ fun ProfileSliderField(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     if (profile == null) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2016,7 +2123,11 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "暂无画像数据，点击右上角编辑或上方“智能分析用户画像”开始",
+                    text = if (isZh) {
+                        "暂无画像数据，点击右上角编辑或上方“智能分析用户画像”开始"
+                    } else {
+                        "No profile yet. Tap Edit or \"Analyze User Profile\" above to start."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2024,8 +2135,12 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
         }
     } else {
         val isManual = profile.source == UserProfileHistoryEntity.SOURCE_MANUAL
-        val timeAgo = getTimeAgo(profile.createdAt)
-        val sourceLabel = if (isManual) "手动修订时间" else "AI 分析时间"
+        val timeAgo = getTimeAgo(profile.createdAt, isZh)
+        val sourceLabel = if (isManual) {
+            if (isZh) "手动修订时间" else "Manually edited"
+        } else {
+            if (isZh) "AI 分析时间" else "AI analyzed"
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // 1. 身份与核心性格卡片
@@ -2049,7 +2164,7 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = profile.identity?.takeIf { it.isNotBlank() } ?: "未设置身份",
+                                text = profile.identity?.takeIf { it.isNotBlank() } ?: if (isZh) "未设置身份" else "Role not set",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -2083,7 +2198,7 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = if (isManual) "手动修订" else "AI 推演",
+                                text = if (isManual) (if (isZh) "手动修订" else "Manual") else (if (isZh) "AI 推演" else "AI"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = if (isManual) {
@@ -2097,7 +2212,7 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                     }
 
                     Text(
-                        text = profile.personality?.takeIf { it.isNotBlank() } ?: "暂无性格特征描述",
+                        text = profile.personality?.takeIf { it.isNotBlank() } ?: if (isZh) "暂无性格特征描述" else "No personality summary yet",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2105,16 +2220,17 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
             }
 
             // 2. 行为习惯标签流
+            val unsetLabel = if (isZh) "未设置" else "Not set"
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ProfileTraitPill("出行 · ${profile.travelPreference?.takeIf { it.isNotBlank() } ?: "未设置"}")
-                ProfileTraitPill("节奏 · ${profile.executionRhythm?.takeIf { it.isNotBlank() } ?: "未设置"}")
-                ProfileTraitPill("语气 · ${profile.aiTone?.takeIf { it.isNotBlank() } ?: "未分析"}")
-                ProfileTraitPill("重心 · ${profile.categoryFocus?.takeIf { it.isNotBlank() } ?: "未设置"}")
-                ProfileTraitPill("录入 · ${profile.inputPreference?.takeIf { it.isNotBlank() } ?: "未设置"}")
+                ProfileTraitPill((if (isZh) "出行 · " else "Travel · ") + (profile.travelPreference?.takeIf { it.isNotBlank() } ?: unsetLabel))
+                ProfileTraitPill((if (isZh) "节奏 · " else "Rhythm · ") + (profile.executionRhythm?.takeIf { it.isNotBlank() } ?: unsetLabel))
+                ProfileTraitPill((if (isZh) "语气 · " else "Tone · ") + (profile.aiTone?.takeIf { it.isNotBlank() } ?: if (isZh) "未分析" else "N/A"))
+                ProfileTraitPill((if (isZh) "重心 · " else "Focus · ") + (profile.categoryFocus?.takeIf { it.isNotBlank() } ?: unsetLabel))
+                ProfileTraitPill((if (isZh) "录入 · " else "Input · ") + (profile.inputPreference?.takeIf { it.isNotBlank() } ?: unsetLabel))
             }
 
             // 3. 三维能力与状态进度条
@@ -2128,9 +2244,9 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ProfileScoreBar(
-                        label = "规划能力",
+                        label = if (isZh) "规划能力" else "Planning",
                         score = profile.planAbility,
-                        description = planAbilityLabel(profile.planAbility),
+                        description = planAbilityLabel(profile.planAbility, isZh),
                         barColor = if (profile.planAbility >= 3) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -2138,9 +2254,9 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                         }
                     )
                     ProfileScoreBar(
-                        label = "当前压力指数",
+                        label = if (isZh) "当前压力指数" else "Stress Level",
                         score = profile.stressLevel,
-                        description = stressLevelLabel(profile.stressLevel),
+                        description = stressLevelLabel(profile.stressLevel, isZh),
                         barColor = when {
                             profile.stressLevel >= 4 -> MaterialTheme.colorScheme.error
                             profile.stressLevel == 3 -> MaterialTheme.colorScheme.tertiary
@@ -2148,9 +2264,9 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                         }
                     )
                     ProfileScoreBar(
-                        label = "拖延指数",
+                        label = if (isZh) "拖延指数" else "Delay Index",
                         score = profile.delayIndex,
-                        description = delayIndexLabel(profile.delayIndex),
+                        description = delayIndexLabel(profile.delayIndex, isZh),
                         barColor = when {
                             profile.delayIndex >= 4 -> MaterialTheme.colorScheme.error
                             profile.delayIndex == 3 -> MaterialTheme.colorScheme.tertiary
@@ -2166,12 +2282,12 @@ fun ProfileDisplayFields(profile: UserProfileHistoryEntity?) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ProfileMetricTile(
-                    label = "总体完成率",
+                    label = if (isZh) "总体完成率" else "Completion Rate",
                     value = "${(profile.completionRate * 100).roundToInt()}%",
                     modifier = Modifier.weight(1f)
                 )
                 ProfileMetricTile(
-                    label = "近30天拖延率",
+                    label = if (isZh) "近30天拖延率" else "30-Day Delay Rate",
                     value = "${(profile.delayedRate * 100).roundToInt()}%",
                     modifier = Modifier.weight(1f)
                 )
@@ -2281,6 +2397,7 @@ fun AnalyzeButton(
     isBackgroundAuto: Boolean = false,
     onClick: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     Button(
         onClick = onClick,
         modifier = Modifier
@@ -2297,30 +2414,43 @@ fun AnalyzeButton(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isBackgroundAuto) {
-                    "后台正在每周更新画像 · 点击查看进度"
+                    if (isZh) "后台正在每周更新画像 · 点击查看进度" else "Weekly profile update running · Tap to view"
                 } else {
-                    "正在分析画像 · 点击查看进度"
+                    if (isZh) "正在分析画像 · 点击查看进度" else "Analyzing profile · Tap to view"
                 },
                 style = MaterialTheme.typography.titleSmall
             )
         } else {
             Icon(Icons.Default.Psychology, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("智能分析用户画像", style = MaterialTheme.typography.titleMedium)
+            Text(if (isZh) "智能分析用户画像" else "Analyze User Profile", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
-private fun getTimeAgo(timestamp: Long): String {
+private fun getTimeAgo(
+    timestamp: Long,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): String {
     val now = System.currentTimeMillis()
     val diff = now - timestamp
     
-    return when {
-        diff < 60_000 -> "刚刚"
-        diff < 3600_000 -> "${diff / 60_000}分钟前"
-        diff < 86400_000 -> "${diff / 3600_000}小时前"
-        diff < 2592000_000 -> "${diff / 86400_000}天前"
-        else -> "${diff / 2592000_000}个月前"
+    return if (isZh) {
+        when {
+            diff < 60_000 -> "刚刚"
+            diff < 3600_000 -> "${diff / 60_000}分钟前"
+            diff < 86400_000 -> "${diff / 3600_000}小时前"
+            diff < 2592000_000 -> "${diff / 86400_000}天前"
+            else -> "${diff / 2592000_000}个月前"
+        }
+    } else {
+        when {
+            diff < 60_000 -> "Just now"
+            diff < 3600_000 -> "${diff / 60_000}m ago"
+            diff < 86400_000 -> "${diff / 3600_000}h ago"
+            diff < 2592000_000 -> "${diff / 86400_000}d ago"
+            else -> "${diff / 2592000_000}mo ago"
+        }
     }
 }
 
@@ -2328,9 +2458,10 @@ private fun getTimeAgo(timestamp: Long): String {
 fun MonthlyTrendCard(trendData: List<DailyCompletionData>) {
     var selectedBarIndex by remember(trendData) { mutableStateOf<Int?>(null) }
     val selectedItem = selectedBarIndex?.let { idx -> trendData.getOrNull(idx) }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
 
     DataCard(
-        title = "最近30天完成趋势",
+        title = if (isZh) "最近30天完成趋势" else "30-Day Completion Trend",
         icon = Icons.AutoMirrored.Filled.TrendingUp,
         action = if (trendData.isNotEmpty()) {
             {
@@ -2344,9 +2475,10 @@ fun MonthlyTrendCard(trendData: List<DailyCompletionData>) {
                 ) {
                     Text(
                         text = if (selectedItem != null) {
-                            "${selectedItem.date} · 完成 ${selectedItem.completedCount} 个"
+                            if (isZh) "${selectedItem.date} · 完成 ${selectedItem.completedCount} 个"
+                            else "${selectedItem.date} · ${selectedItem.completedCount} done"
                         } else {
-                            "点按柱条看当日"
+                            if (isZh) "点按柱条看当日" else "Tap a bar"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selectedItem != null) FontWeight.Bold else FontWeight.Normal,
@@ -2363,7 +2495,7 @@ fun MonthlyTrendCard(trendData: List<DailyCompletionData>) {
     ) {
         if (trendData.isEmpty()) {
             Text(
-                "暂无数据",
+                if (isZh) "暂无数据" else "No data yet",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp)
@@ -2550,14 +2682,15 @@ fun SimpleBarChart(
 
 @Composable
 fun CategoryDistributionCard(categoryStats: List<CategoryStats>) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     DataCard(
-        title = "分类分布",
+        title = if (isZh) "分类分布" else "Category Breakdown",
         icon = Icons.Default.PieChart,
         headerColor = MaterialTheme.colorScheme.secondary
     ) {
         if (categoryStats.isEmpty()) {
             Text(
-                "暂无任务数据",
+                if (isZh) "暂无任务数据" else "No task data",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp)
@@ -2586,7 +2719,7 @@ fun CategoryDistributionCard(categoryStats: List<CategoryStats>) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "任务总数",
+                            text = if (isZh) "任务总数" else "Total Tasks",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2701,8 +2834,9 @@ fun CategoryLegendItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
             Text(
-                "${stat.taskCount} 个 (${(stat.percentage * 100).toInt()}%)",
+                if (isZh) "${stat.taskCount} 个 (${(stat.percentage * 100).toInt()}%)" else "${stat.taskCount} (${(stat.percentage * 100).toInt()}%)",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp
