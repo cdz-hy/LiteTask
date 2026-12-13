@@ -1,12 +1,25 @@
 package com.litetask.app.data.model
 
+import com.litetask.app.util.AppLocaleManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class TaskComponentRegistryTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     @Test
     fun `TempComponentIdGenerator emits unique negative IDs and toEntity normalizes them to zero`() {

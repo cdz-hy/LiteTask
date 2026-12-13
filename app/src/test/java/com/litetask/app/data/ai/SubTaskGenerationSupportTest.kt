@@ -2,12 +2,25 @@ package com.litetask.app.data.ai
 
 import com.litetask.app.data.model.SubTask
 import com.litetask.app.data.model.Task
+import com.litetask.app.util.AppLocaleManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class SubTaskGenerationSupportTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     private fun sampleTask(
         id: Long = 1L,

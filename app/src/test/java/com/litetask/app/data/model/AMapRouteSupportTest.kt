@@ -6,15 +6,28 @@ import com.litetask.app.data.model.AMapRouteSupport.resolvedTravelMode
 import com.litetask.app.data.repository.AMapRepository
 import com.litetask.app.data.repository.AMapWeatherForecastDay
 import com.litetask.app.data.repository.AMapWeatherReport
+import com.litetask.app.util.AppLocaleManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
 
 class AMapRouteSupportTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     @Test
     fun `legacy AMapRouteData JSON without Round2 fields decodes safely with DRIVING default`() {

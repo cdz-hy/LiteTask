@@ -7,15 +7,28 @@ import com.litetask.app.data.model.ReminderType
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskType
 import com.litetask.app.data.model.UserLocationEntity
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class AiTaskComponentParserTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     private val defaultCategories = listOf(
         Category(id = 1L, name = "工作", colorHex = "#0B57D0", isDefault = true),
