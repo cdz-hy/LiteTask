@@ -86,8 +86,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.litetask.app.data.model.Category
+import com.litetask.app.data.model.displayName
 import com.litetask.app.ui.components.SegmentedTabBar
 import com.litetask.app.ui.util.ColorUtils
+import com.litetask.app.util.AppLocaleManager
 import androidx.compose.material3.Switch
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -127,7 +129,9 @@ import com.litetask.app.reminder.FloatingReminderService
 import com.litetask.app.reminder.PermissionHelper
 import com.litetask.app.ui.components.CalendarSyncGuideDialog
 import com.litetask.app.ui.components.CalendarSyncSettingsPanel
+import com.litetask.app.ui.components.SettingsBackupSheet
 import com.litetask.app.ui.components.rememberCalendarPermissionRequester
+import androidx.compose.runtime.key
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,6 +141,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val prefsScrollState = rememberScrollState()
     val servicesScrollState = rememberScrollState()
     var selectedSettingsTab by rememberSaveable { mutableStateOf(0) }
@@ -199,6 +204,8 @@ fun SettingsScreen(
     // ========== 分类管理状态 ==========
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showCalendarGuide by remember { mutableStateOf(false) }
+    var showSettingsBackupSheet by remember { mutableStateOf(false) }
+    val settingsReloadVersion by viewModel.settingsReloadVersion.collectAsState()
     val requestCalendarPermission = rememberCalendarPermissionRequester(viewModel.calendarSyncStore)
 
     // ========== 系统定位权限（按需申请） ==========
@@ -231,9 +238,9 @@ fun SettingsScreen(
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         hasLocationPermission = granted || checkLocationPerm()
         if (hasLocationPermission) {
-            Toast.makeText(context, "已获取系统定位权限，位置识别与足迹记录已就绪", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (isZh) "已获取系统定位权限，位置识别与足迹记录已就绪" else "Location permission granted; destination & place tracking ready", Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "未授予系统定位权限，仍可手动输入目的地", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (isZh) "未授予系统定位权限，仍可手动输入目的地" else "Location permission denied; you can still enter destinations manually", Toast.LENGTH_SHORT).show()
         }
     }
     val requestLocationPermissionIfNeeded = {
@@ -252,8 +259,8 @@ fun SettingsScreen(
         viewModel.getSpeechCredentialFields(selectedSpeechProvider)
     }
     
-    // 初始化数据
-    LaunchedEffect(Unit) {
+    // 初始化与导入恢复后的全量同步刷新
+    LaunchedEffect(settingsReloadVersion) {
         selectedAiProvider = viewModel.getAiProvider()
         selectedAiModel = viewModel.getAiModel()
         apiKey = viewModel.getApiKey(selectedAiProvider) ?: ""
@@ -287,6 +294,7 @@ fun SettingsScreen(
         aiConfigExpanded = !initialAiReady
         speechConfigExpanded = !initialSpeechReady
         amapConfigExpanded = !initialAmapReady
+        modelsRefreshTrigger++
         
         // 标记数据加载完成
         isDataLoaded = true
@@ -337,6 +345,17 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
+                },
+                actions = {
+                    TextButton(onClick = { showSettingsBackupSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.ImportExport,
+                            contentDescription = if (isZh) "快捷导出或导入配置" else "Quick Export or Import Settings",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isZh) "导入/导出" else "Import/Export")
+                    }
                 }
             )
         }
@@ -356,7 +375,8 @@ fun SettingsScreen(
         }
         val isAmapConfigured = amapKey.isNotBlank()
         val aiProviderName = aiProviders.find { it.first == selectedAiProvider }?.second ?: "AI"
-        val speechProviderName = speechProviders.find { it.first == selectedSpeechProvider }?.second ?: "在线语音"
+        val speechProviderName = speechProviders.find { it.first == selectedSpeechProvider }?.second
+            ?: if (isZh) "在线语音" else "Online Speech"
 
         Column(
             modifier = Modifier
@@ -365,7 +385,7 @@ fun SettingsScreen(
         ) {
             // 顶部两栏分组切换：分离“常规偏好”和“AI 与外部接口服务”
             SegmentedTabBar(
-                tabs = listOf("常规偏好", "AI 与接口服务"),
+                tabs = if (isZh) listOf("常规偏好", "AI 与接口服务") else listOf("General", "AI & Services"),
                 selectedIndex = selectedSettingsTab,
                 onSelectTab = { selectedSettingsTab = it },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -384,8 +404,13 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        // ========== 应用语言设置卡片 ==========
+                        LanguageSettingsCard(viewModel = viewModel)
+
                         // ========== 用户偏好设置卡片 ==========
-                        UserPreferencesCard(viewModel)
+                        key(settingsReloadVersion) {
+                            UserPreferencesCard(viewModel)
+                        }
 
                         // ========== 分类设置卡片 ==========
                         CategorySettingsCard(
@@ -393,15 +418,21 @@ fun SettingsScreen(
                         )
 
                         // ========== 提醒方式设置卡片 ==========
-                        ReminderMethodsCard(viewModel)
+                        key(settingsReloadVersion) {
+                            ReminderMethodsCard(viewModel)
+                        }
 
                         // ========== 日历导出与手机日历同步卡片 ==========
                         SettingsCard(
-                            title = "日历导出与手机日历同步",
+                            title = if (isZh) "日历导出与手机日历同步" else "Calendar Export & System Sync",
                             icon = Icons.Default.CalendarMonth
                         ) {
                             Text(
-                                text = "设置通用日历文件导出范围，以及与手机系统日历双向同步的偏好。",
+                                text = if (isZh) {
+                                    "设置通用日历文件导出范围，以及与手机系统日历双向同步的偏好。"
+                                } else {
+                                    "Configure .ics export scope and two-way sync with your device calendar."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 12.dp)
@@ -420,7 +451,13 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("前往数据管理执行日历文件导入导出 / 立即同步")
+                                Text(
+                                    if (isZh) {
+                                        "前往数据管理执行日历文件导入导出 / 立即同步"
+                                    } else {
+                                        "Go to Data & Backup for Calendar Export / Sync"
+                                    }
+                                )
                             }
                         }
 
@@ -446,12 +483,12 @@ fun SettingsScreen(
                             icon = Icons.Default.SmartToy
                         ) {
                             CollapsibleCredentialSection(
-                                title = "接口与模型凭证（修改后请点击保存）",
+                                title = if (isZh) "接口与模型凭证（修改后请点击保存）" else "API & Model Credentials (Tap Save after editing)",
                                 summary = if (isAiConfigured) {
-                                    "已配置 · $aiProviderName" +
+                                    (if (isZh) "已配置 · $aiProviderName" else "Configured · $aiProviderName") +
                                         if (selectedAiModel.isNotBlank()) " ($selectedAiModel)" else ""
                                 } else {
-                                    "未配置 · 点击填写密钥与模型"
+                                    if (isZh) "未配置 · 点击填写密钥与模型" else "Not configured · Tap to enter API key & model"
                                 },
                                 configured = isAiConfigured,
                                 expanded = aiConfigExpanded,
@@ -505,11 +542,17 @@ fun SettingsScreen(
                                         OutlinedTextField(
                                             value = customBaseUrl,
                                             onValueChange = { customBaseUrl = it },
-                                            label = { Text("接口地址 (Base URL)") },
+                                            label = { Text(if (isZh) "接口地址 (Base URL)" else "Base URL") },
                                             placeholder = { Text("https://your-endpoint.com/v1") },
                                             leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
                                             supportingText = {
-                                                Text("填写服务商提供的请求地址（支持各类第三方中转或本地部署接口）")
+                                                Text(
+                                                    if (isZh) {
+                                                        "填写服务商提供的请求地址（支持各类第三方中转或本地部署接口）"
+                                                    } else {
+                                                        "Enter the provider endpoint URL (supports OpenAI-compatible relays or local deployments)"
+                                                    }
+                                                )
                                             },
                                             modifier = Modifier.fillMaxWidth(),
                                             singleLine = true
@@ -524,8 +567,8 @@ fun SettingsScreen(
                                     OutlinedTextField(
                                         value = selectedAiModel,
                                         onValueChange = { selectedAiModel = it },
-                                        label = { Text("模型名称 (Model ID)") },
-                                        placeholder = { Text("输入要使用的模型名称（也可点下方测试连接自动获取）") },
+                                        label = { Text(if (isZh) "模型名称 (Model ID)" else "Model Name (Model ID)") },
+                                        placeholder = { Text(if (isZh) "输入要使用的模型名称（也可点下方测试连接自动获取）" else "Enter model name (or test connection to fetch list)") },
                                         singleLine = true,
                                         trailingIcon = if (aiModels.isNotEmpty()) {
                                             {
@@ -533,7 +576,7 @@ fun SettingsScreen(
                                                     IconButton(onClick = { aiModelExpanded = true }) {
                                                         Icon(
                                                             imageVector = Icons.Default.ArrowDropDown,
-                                                            contentDescription = "选择已拉取的模型"
+                                                            contentDescription = if (isZh) "选择已拉取的模型" else "Select fetched model"
                                                         )
                                                     }
                                                     DropdownMenu(
@@ -543,7 +586,7 @@ fun SettingsScreen(
                                                     ) {
                                                         AiModelMenuItems(
                                                             aiModels = aiModels,
-                                                            resetLabel = "清空缓存模型列表",
+                                                            resetLabel = if (isZh) "清空缓存模型列表" else "Clear Cached Models",
                                                             onSelect = { value ->
                                                                 selectedAiModel = value
                                                                 aiModelExpanded = false
@@ -551,7 +594,9 @@ fun SettingsScreen(
                                                             onDeleteCustom = { value ->
                                                                 viewModel.deleteCustomModel(selectedAiProvider)
                                                                 if (selectedAiModel == value) {
-                                                                    selectedAiModel = aiModels.firstOrNull { !it.second.endsWith("(自定义)") }?.first ?: ""
+                                                                    selectedAiModel = aiModels.firstOrNull {
+                                                                        !it.second.endsWith("(自定义)") && !it.second.endsWith("(Custom)")
+                                                                    }?.first ?: ""
                                                                 }
                                                                 modelsRefreshTrigger++
                                                             },
@@ -576,7 +621,7 @@ fun SettingsScreen(
                                             value = aiModels.find { it.first == selectedAiModel }?.second ?: selectedAiModel,
                                             onValueChange = {},
                                             readOnly = true,
-                                            label = { Text("AI 模型") },
+                                            label = { Text(if (isZh) "AI 模型" else "AI Model") },
                                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = aiModelExpanded) },
                                             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
                                             modifier = Modifier.fillMaxWidth().menuAnchor()
@@ -589,7 +634,7 @@ fun SettingsScreen(
                                         ) {
                                             AiModelMenuItems(
                                                 aiModels = aiModels,
-                                                resetLabel = "恢复预设模型列表",
+                                                resetLabel = if (isZh) "恢复预设模型列表" else "Reset Preset Models",
                                                 onSelect = { value ->
                                                     selectedAiModel = value
                                                     aiModelExpanded = false
@@ -597,7 +642,9 @@ fun SettingsScreen(
                                                 onDeleteCustom = { value ->
                                                     viewModel.deleteCustomModel(selectedAiProvider)
                                                     if (selectedAiModel == value) {
-                                                        selectedAiModel = aiModels.firstOrNull { !it.second.endsWith("(自定义)") }?.first ?: ""
+                                                        selectedAiModel = aiModels.firstOrNull {
+                                                            !it.second.endsWith("(自定义)") && !it.second.endsWith("(Custom)")
+                                                        }?.first ?: ""
                                                     }
                                                     modelsRefreshTrigger++
                                                 },
@@ -644,7 +691,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "密钥仅保存在本地设备",
+                                        text = if (isZh) "密钥仅保存在本地设备" else "Keys are stored locally on device only",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -673,11 +720,11 @@ fun SettingsScreen(
                                         val trimmedBaseUrl = customBaseUrl.trim()
                                         if (selectedAiProvider == "custom_openai") {
                                             if (trimmedBaseUrl.isBlank()) {
-                                                Toast.makeText(context, "请先填写 Base URL", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, if (isZh) "请先填写 Base URL" else "Please enter Base URL", Toast.LENGTH_SHORT).show()
                                                 return@Button
                                             }
                                             if (trimmedModel.isBlank()) {
-                                                Toast.makeText(context, "请先填写模型 ID", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, if (isZh) "请先填写模型 ID" else "Please enter Model ID", Toast.LENGTH_SHORT).show()
                                                 return@Button
                                             }
                                             viewModel.saveCustomBaseUrl(trimmedBaseUrl)
@@ -702,7 +749,7 @@ fun SettingsScreen(
                             HorizontalDivider()
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            InstantToggleSectionHeader("AI 能力开关（切换后立即生效）")
+                            InstantToggleSectionHeader(if (isZh) "AI 能力开关（切换后立即生效）" else "AI Capabilities (Applied Immediately)")
                             Spacer(modifier = Modifier.height(8.dp))
 
                             // 多模态视觉输入开关（按当前服务商+模型记忆）
@@ -713,12 +760,12 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "支持看图识别（上传图片建任务）",
+                                        text = if (isZh) "支持看图识别（上传图片建任务）" else "Vision Input (Image-to-Task)",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "开启后可在录入任务或拆解子任务时上传截图或照片让 AI 识别",
+                                        text = if (isZh) "开启后可在录入任务或拆解子任务时上传截图或照片让 AI 识别" else "Upload screenshots or photos when creating tasks or breaking down subtasks",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -793,18 +840,22 @@ fun SettingsScreen(
                             icon = Icons.Default.Mic
                         ) {
                             Text(
-                                text = "配置第三方在线语音接口可明显提高长段语音与口语的识别准确率；未配置时将使用手机系统自带的语音识别",
+                                text = if (isZh) {
+                                    "配置第三方在线语音接口可明显提高长段语音与口语的识别准确率；未配置时将使用手机系统自带的语音识别"
+                                } else {
+                                    "Configure a cloud speech API for higher accuracy on long or conversational speech; otherwise device speech recognition is used."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 10.dp)
                             )
 
                             CollapsibleCredentialSection(
-                                title = "在线语音服务凭证（修改后请点击保存）",
+                                title = if (isZh) "在线语音服务凭证（修改后请点击保存）" else "Cloud Speech Credentials (Tap Save after editing)",
                                 summary = if (isSpeechConfigured) {
-                                    "已配置 · $speechProviderName"
+                                    if (isZh) "已配置 · $speechProviderName" else "Configured · $speechProviderName"
                                 } else {
-                                    "未配置 · 默认使用系统语音识别"
+                                    if (isZh) "未配置 · 默认使用系统语音识别" else "Not configured · Using device speech recognition"
                                 },
                                 configured = isSpeechConfigured,
                                 expanded = speechConfigExpanded,
@@ -868,7 +919,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "密钥仅保存在本地设备",
+                                        text = if (isZh) "密钥仅保存在本地设备" else "Keys are stored locally on device only",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -904,22 +955,22 @@ fun SettingsScreen(
 
                         // ========== 高德地图配置卡片 ==========
                         SettingsCard(
-                            title = "地图与定位配置",
+                            title = if (isZh) "地图与定位配置" else "Maps & Location Config",
                             icon = Icons.Default.Map
                         ) {
                             Text(
-                                text = "用于开启任务路线规划与地图预览功能",
+                                text = if (isZh) "用于开启任务路线规划与地图预览功能" else "Enables task route planning and map previews",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 10.dp)
                             )
 
                             CollapsibleCredentialSection(
-                                title = "高德地图 Web Key（修改后请点击保存）",
+                                title = if (isZh) "高德地图 Web Key（修改后请点击保存）" else "AMap Web Key (Tap Save after editing)",
                                 summary = if (isAmapConfigured) {
-                                    "已配置高德 Web 服务密钥"
+                                    if (isZh) "已配置高德 Web 服务密钥" else "AMap Web service key configured"
                                 } else {
-                                    "未配置 · 点击填入密钥以启用路线规划"
+                                    if (isZh) "未配置 · 点击填入密钥以启用路线规划" else "Not configured · Tap to enter key for route planning"
                                 },
                                 configured = isAmapConfigured,
                                 expanded = amapConfigExpanded,
@@ -928,11 +979,11 @@ fun SettingsScreen(
                                 OutlinedTextField(
                                     value = amapKey,
                                     onValueChange = { amapKey = it },
-                                    label = { Text("高德开放平台密钥 (Key)") },
+                                    label = { Text(if (isZh) "高德开放平台密钥 (Key)" else "AMap Web API Key") },
                                     leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text("在此粘贴您的高德 Web 服务 Key") },
+                                    placeholder = { Text(if (isZh) "在此粘贴您的高德 Web 服务 Key" else "Paste your AMap Web Service Key here") },
                                     singleLine = true,
                                     isError = amapConnectionState is SettingsViewModel.ConnectionState.Error
                                 )
@@ -948,7 +999,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "密钥仅保存在本地设备",
+                                        text = if (isZh) "密钥仅保存在本地设备" else "Keys are stored locally on device only",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -958,7 +1009,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.testAMapConnection(amapKey) },
                                             enabled = amapKey.isNotBlank() && amapConnectionState !is SettingsViewModel.ConnectionState.Testing
                                         ) {
-                                            Text("测试连接")
+                                            Text(if (isZh) "测试连接" else "Test")
                                         }
 
                                         TextButton(
@@ -967,7 +1018,7 @@ fun SettingsScreen(
                                                 context.startActivity(intent)
                                             }
                                         ) {
-                                            Text("获取 Key")
+                                            Text(if (isZh) "获取 Key" else "Get Key")
                                         }
                                     }
                                 }
@@ -977,12 +1028,12 @@ fun SettingsScreen(
                                 Button(
                                     onClick = {
                                         viewModel.saveAMapKey(amapKey)
-                                        Toast.makeText(context, "地图设置已保存", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, if (isZh) "地图设置已保存" else "Map settings saved", Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("保存地图设置")
+                                    Text(if (isZh) "保存地图设置" else "Save Map Settings")
                                 }
                             }
 
@@ -990,7 +1041,7 @@ fun SettingsScreen(
                             HorizontalDivider()
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            InstantToggleSectionHeader("定位与行程开关（切换后立即生效）")
+                            InstantToggleSectionHeader(if (isZh) "定位与行程开关（切换后立即生效）" else "Location & Route Toggles (Applied Immediately)")
                             Spacer(modifier = Modifier.height(8.dp))
 
                             // 智能目的地开关
@@ -1001,12 +1052,16 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "识别任务目的地",
+                                        text = if (isZh) "识别任务目的地" else "Detect Task Destinations",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = if (amapKey.isBlank()) "需先配置高德地图密钥" else "自动搜索并挂载任务的地点与路线卡片",
+                                        text = if (amapKey.isBlank()) {
+                                            if (isZh) "需先配置高德地图密钥" else "Requires AMap Key first"
+                                        } else {
+                                            if (isZh) "自动搜索并挂载任务的地点与路线卡片" else "Automatically search and attach location & route cards"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (amapKey.isBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1015,7 +1070,7 @@ fun SettingsScreen(
                                     checked = isAiDestinationEnabled && amapKey.isNotBlank(),
                                     onCheckedChange = { checked ->
                                         if (amapKey.isBlank()) {
-                                            Toast.makeText(context, "请先配置高德地图密钥", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, if (isZh) "请先配置高德地图密钥" else "Please configure AMap Key first", Toast.LENGTH_SHORT).show()
                                         } else {
                                             isAiDestinationEnabled = checked
                                             viewModel.setAiDestinationEnabled(checked) // 自动保存
@@ -1038,12 +1093,16 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "记录常去地点足迹",
+                                        text = if (isZh) "记录常去地点足迹" else "Track Frequent Places",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "仅在您确认添加带地点的任务时，在本地统计常在地和常去地，用于丰富个人画像与出行建议（可随时在个人数据页查看或清空）",
+                                        text = if (isZh) {
+                                            "仅在您确认添加带地点的任务时，在本地统计常在地和常去地，用于丰富个人画像与出行建议（可随时在个人数据页查看或清空）"
+                                        } else {
+                                            "Locally records places when you confirm tasks with locations to enrich insights and commute advice (view or clear anytime in Insights)."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1070,7 +1129,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("尚未开启系统定位权限，点击授权以自动识别出发地")
+                                    Text(if (isZh) "尚未开启系统定位权限，点击授权以自动识别出发地" else "Location permission not granted; tap to allow automatic origin detection")
                                 }
                             }
                         }
@@ -1092,6 +1151,21 @@ fun SettingsScreen(
     if (showCalendarGuide) {
         CalendarSyncGuideDialog(onDismiss = { showCalendarGuide = false })
     }
+
+    if (showSettingsBackupSheet) {
+        SettingsBackupSheet(
+            currentSummary = remember(settingsReloadVersion, showSettingsBackupSheet) {
+                viewModel.getCurrentSettingsSummary()
+            },
+            onExportJson = { includeCreds, includePrefs, passphrase ->
+                viewModel.exportSettingsJson(includeCreds, includePrefs, passphrase)
+            },
+            onImportPayload = { payload, restoreCreds, restorePrefs, preserveKeys ->
+                viewModel.importSettingsPayload(payload, restoreCreds, restorePrefs, preserveKeys)
+            },
+            onDismiss = { showSettingsBackupSheet = false }
+        )
+    }
     
     // 自定义模型输入对话框
     if (showCustomModelDialog) {
@@ -1099,7 +1173,7 @@ fun SettingsScreen(
         val placeholderText = when (selectedAiProvider) {
             "deepseek" -> "deepseek-v4-pro"
             "xiaomi" -> "mimo-v2.6-pro"
-            "custom_openai" -> "请输入服务商提供的模型名称"
+            "custom_openai" -> if (isZh) "请输入服务商提供的模型名称" else "Enter model ID from provider"
             else -> "model-name"
         }
         
@@ -1108,18 +1182,18 @@ fun SettingsScreen(
                 showCustomModelDialog = false
                 customModelInput = ""
             },
-            title = { Text("自定义模型名称") },
+            title = { Text(if (isZh) "自定义模型名称" else "Custom Model Name") },
             text = {
                 Column {
                     Text(
-                        text = "请输入 $providerName 的模型名称",
+                        text = if (isZh) "请输入 $providerName 的模型名称" else "Enter model name for $providerName",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                     OutlinedTextField(
                         value = customModelInput,
                         onValueChange = { customModelInput = it },
-                        label = { Text("模型名称") },
+                        label = { Text(if (isZh) "模型名称" else "Model Name") },
                         placeholder = { Text(placeholderText) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1140,7 +1214,7 @@ fun SettingsScreen(
                     },
                     enabled = customModelInput.isNotBlank()
                 ) {
-                    Text("确定")
+                    Text(if (isZh) "确定" else "OK")
                 }
             },
             dismissButton = {
@@ -1150,7 +1224,7 @@ fun SettingsScreen(
                         customModelInput = ""
                     }
                 ) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1166,16 +1240,17 @@ private fun ColumnScope.AiModelMenuItems(
     onResetModels: () -> Unit,
     onCustomModelClick: (() -> Unit)? = null
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     aiModels.forEach { (value, label) ->
         DropdownMenuItem(
             text = { Text(label) },
             onClick = { onSelect(value) },
-            trailingIcon = if (label.endsWith("(自定义)")) {
+            trailingIcon = if (label.endsWith("(自定义)") || label.endsWith("(Custom)")) {
                 {
                     IconButton(onClick = { onDeleteCustom(value) }) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "删除自定义模型",
+                            contentDescription = if (isZh) "删除自定义模型" else "Delete custom model",
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -1196,10 +1271,73 @@ private fun ColumnScope.AiModelMenuItems(
 
     if (onCustomModelClick != null) {
         DropdownMenuItem(
-            text = { Text("自定义模型...") },
+            text = { Text(if (isZh) "自定义模型..." else "Custom Model...") },
             onClick = onCustomModelClick
         )
     }
+}
+
+@Composable
+private fun LanguageSettingsCard(
+    viewModel: SettingsViewModel
+) {
+    val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
+    val selectedLanguage by viewModel.appLanguage.collectAsState()
+    val languageOptions = remember(isZh) {
+        listOf(
+            AppLocaleManager.MODE_SYSTEM to (if (isZh) "跟随系统" else "System"),
+            AppLocaleManager.MODE_ZH to "简体中文",
+            AppLocaleManager.MODE_EN to "English"
+        )
+    }
+
+    SettingsCard(
+        title = if (isZh) "应用语言" else "Language",
+        icon = Icons.Default.Language
+    ) {
+        Text(
+            text = if (isZh) {
+                "首选系统语言：系统为中文时显示简体中文，其他语言自动切换为英文"
+            } else {
+                "Follow System uses Simplified Chinese for Chinese locales and English for all other languages."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            languageOptions.forEach { (value, label) ->
+                FilterChip(
+                    selected = selectedLanguage == value,
+                    onClick = { viewModel.setAppLanguage(value, context.findActivity()) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext?.findActivity()
+    else -> null
 }
 
 /**
@@ -1226,27 +1364,53 @@ private fun UserPreferencesCard(
     var showUrgentDialog by remember { mutableStateOf(false) }
     var showSoonDialog by remember { mutableStateOf(false) }
     
-    val fabOptions = listOf(
-        Triple("voice", "语音添加", Icons.Default.Mic),
-        Triple("text", "文字输入", Icons.Default.Edit),
-        Triple("manual", "手动添加", Icons.Default.Add)
-    )
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+    val fabOptions = if (isZh) {
+        listOf(
+            Triple("voice", "语音添加", Icons.Default.Mic),
+            Triple("text", "文字输入", Icons.Default.Edit),
+            Triple("manual", "手动添加", Icons.Default.Add)
+        )
+    } else {
+        listOf(
+            Triple("voice", "Voice", Icons.Default.Mic),
+            Triple("text", "AI Text", Icons.Default.Edit),
+            Triple("manual", "Manual", Icons.Default.Add)
+        )
+    }
     
-    val viewOptions = listOf(
-        Triple("timeline", "列表", Icons.AutoMirrored.Filled.List),
-        Triple("gantt", "甘特图", Icons.Default.ViewTimeline),
-        Triple("deadline", "截止日", Icons.Default.Flag)
-    )
+    val viewOptions = if (isZh) {
+        listOf(
+            Triple("timeline", "列表", Icons.AutoMirrored.Filled.List),
+            Triple("gantt", "甘特图", Icons.Default.ViewTimeline),
+            Triple("deadline", "截止日", Icons.Default.Flag)
+        )
+    } else {
+        listOf(
+            Triple("timeline", "List", Icons.AutoMirrored.Filled.List),
+            Triple("gantt", "Gantt", Icons.Default.ViewTimeline),
+            Triple("deadline", "Deadline", Icons.Default.Flag)
+        )
+    }
     
-    val ganttModeOptions = listOf(
-        Pair("TODAY", "今日"),
-        Pair("THREE_DAY", "3日"),
-        Pair("SEVEN_DAY", "7日"),
-        Pair("ONE_MONTH", "1月")
-    )
+    val ganttModeOptions = if (isZh) {
+        listOf(
+            Pair("TODAY", "今日"),
+            Pair("THREE_DAY", "3日"),
+            Pair("SEVEN_DAY", "7日"),
+            Pair("ONE_MONTH", "1月")
+        )
+    } else {
+        listOf(
+            Pair("TODAY", "Day"),
+            Pair("THREE_DAY", "3d"),
+            Pair("SEVEN_DAY", "7d"),
+            Pair("ONE_MONTH", "1m")
+        )
+    }
     
     SettingsCard(
-        title = "偏好设置",
+        title = if (isZh) "偏好设置" else "Preferences",
         icon = Icons.Default.Tune
     ) {
         // 默认 FAB 操作设置
@@ -1264,12 +1428,12 @@ private fun UserPreferencesCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "默认添加方式",
+                        text = if (isZh) "默认添加方式" else "Default Quick Action",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "点击右下角按钮时的默认操作",
+                        text = if (isZh) "点击右下角按钮时的默认操作" else "Action when tapping the floating button",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1329,12 +1493,12 @@ private fun UserPreferencesCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "默认首页视图",
+                        text = if (isZh) "默认首页视图" else "Default Home View",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "启动应用时显示的默认视图",
+                        text = if (isZh) "启动应用时显示的默认视图" else "Initial tab shown on app launch",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1382,8 +1546,8 @@ private fun UserPreferencesCard(
         // 列表首页顶部搜索栏开关
         SwitchItem(
             icon = Icons.Default.Search,
-            title = "列表顶部显示搜索框",
-            description = "关闭后可隐藏列表页顶部的搜索栏，仍可通过右上角图标搜索",
+            title = if (isZh) "列表顶部显示搜索框" else "Show Top Search Bar in List",
+            description = if (isZh) "关闭后可隐藏列表页顶部的搜索栏，仍可通过右上角图标搜索" else "Hide the inline search bar in List view (search remains in top bar)",
             checked = showTimelineSearchBar,
             onCheckedChange = {
                 showTimelineSearchBar = it
@@ -1396,8 +1560,8 @@ private fun UserPreferencesCard(
         // 列表视图未完成任务（已过期与未过期）合并排序开关
         SwitchItem(
             icon = Icons.AutoMirrored.Filled.List,
-            title = "列表合并排列已过期与未过期任务",
-            description = "开启后，列表页取消“已过期”分组，所有未完成任务统一按置顶与时间排序（仅限列表视图）",
+            title = if (isZh) "列表合并排列已过期与未过期任务" else "Merge Overdue & Active Tasks in List",
+            description = if (isZh) "开启后，列表页取消“已过期”分组，所有未完成任务统一按置顶与时间排序（仅限列表视图）" else "Combines overdue and upcoming tasks into one unified list sorted by pin & time (List view only)",
             checked = mergeTimelineExpiredTasks,
             onCheckedChange = {
                 mergeTimelineExpiredTasks = it
@@ -1426,12 +1590,12 @@ private fun UserPreferencesCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "时间表视图默认展示天数",
+                        text = if (isZh) "时间表视图默认展示天数" else "Default Gantt Time Span",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "打开甘特时间表时默认显示的日期跨度",
+                        text = if (isZh) "打开甘特时间表时默认显示的日期跨度" else "Default visible range when opening Gantt view",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1483,12 +1647,12 @@ private fun UserPreferencesCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "截止紧急度提醒标准",
+                        text = if (isZh) "截止紧急度提醒标准" else "Deadline Urgency Thresholds",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "设置距离截止多少小时内算作「紧急」或「即将到期」",
+                        text = if (isZh) "设置距离截止多少小时内算作「紧急」或「即将到期」" else "Set hours remaining to mark tasks as Urgent or Due Soon",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1511,12 +1675,12 @@ private fun UserPreferencesCard(
                 ) {
                     Column {
                         Text(
-                            text = "紧急任务",
+                            text = if (isZh) "紧急任务" else "Urgent",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "距离截止时间",
+                            text = if (isZh) "距离截止时间" else "Time to deadline",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1530,7 +1694,7 @@ private fun UserPreferencesCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "小时内",
+                            text = if (isZh) "小时内" else "h or less",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1554,12 +1718,12 @@ private fun UserPreferencesCard(
                 ) {
                     Column {
                         Text(
-                            text = "即将截止",
+                            text = if (isZh) "即将截止" else "Due Soon",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "距离截止时间",
+                            text = if (isZh) "距离截止时间" else "Time to deadline",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1573,7 +1737,7 @@ private fun UserPreferencesCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "小时内",
+                            text = if (isZh) "小时内" else "h or less",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1586,7 +1750,7 @@ private fun UserPreferencesCard(
     // 紧急任务时间设置对话框
     if (showUrgentDialog) {
         DeadlineTimeDialog(
-            title = "紧急任务时间范围",
+            title = if (isZh) "紧急任务时间范围" else "Urgent Window",
             currentHours = urgentHours,
             maxHours = soonHours - 1, // 必须小于即将截止的时间
             onDismiss = { showUrgentDialog = false },
@@ -1601,7 +1765,7 @@ private fun UserPreferencesCard(
     // 即将截止任务时间设置对话框
     if (showSoonDialog) {
         DeadlineTimeDialog(
-            title = "即将截止时间范围",
+            title = if (isZh) "即将截止时间范围" else "Due Soon Window",
             currentHours = soonHours,
             minHours = urgentHours + 1, // 必须大于紧急任务的时间
             onDismiss = { showSoonDialog = false },
@@ -1628,6 +1792,7 @@ private fun DeadlineTimeDialog(
 ) {
     var hours by remember { mutableStateOf(currentHours.toString()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1635,7 +1800,7 @@ private fun DeadlineTimeDialog(
         text = {
             Column {
                 Text(
-                    text = "设置时间范围（${minHours}-${maxHours}小时）",
+                    text = if (isZh) "设置时间范围（${minHours}-${maxHours}小时）" else "Set range (${minHours}-${maxHours} hours)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp)
@@ -1647,8 +1812,8 @@ private fun DeadlineTimeDialog(
                         hours = it
                         errorMessage = null
                     },
-                    label = { Text("小时数") },
-                    suffix = { Text("小时") },
+                    label = { Text(if (isZh) "小时数" else "Hours") },
+                    suffix = { Text(if (isZh) "小时" else "h") },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
                     ),
@@ -1662,7 +1827,7 @@ private fun DeadlineTimeDialog(
                 
                 // 快捷选项
                 Text(
-                    text = "快捷选择",
+                    text = if (isZh) "快捷选择" else "Quick Presets",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -1692,19 +1857,19 @@ private fun DeadlineTimeDialog(
                 onClick = {
                     val hoursInt = hours.toIntOrNull()
                     when {
-                        hoursInt == null -> errorMessage = "请输入有效的数字"
-                        hoursInt < minHours -> errorMessage = "不能小于 $minHours 小时"
-                        hoursInt > maxHours -> errorMessage = "不能大于 $maxHours 小时"
+                        hoursInt == null -> errorMessage = if (isZh) "请输入有效的数字" else "Please enter a valid number"
+                        hoursInt < minHours -> errorMessage = if (isZh) "不能小于 $minHours 小时" else "Must be at least $minHours hours"
+                        hoursInt > maxHours -> errorMessage = if (isZh) "不能大于 $maxHours 小时" else "Cannot exceed $maxHours hours"
                         else -> onConfirm(hoursInt)
                     }
                 }
             ) {
-                Text("确定")
+                Text(if (isZh) "确定" else "OK")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(if (isZh) "取消" else "Cancel")
             }
         }
     )
@@ -1718,15 +1883,16 @@ private fun ReminderMethodsCard(
     viewModel: SettingsViewModel
 ) {
     // 铃声和震动开关状态
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var soundEnabled by remember { mutableStateOf(viewModel.isReminderSoundEnabled()) }
     var vibrationEnabled by remember { mutableStateOf(viewModel.isReminderVibrationEnabled()) }
     
     SettingsCard(
-        title = "提醒方式",
+        title = if (isZh) "提醒方式" else "Reminder Alerts",
         icon = Icons.Default.Notifications
     ) {
         Text(
-            text = "自定义提醒时的声音和震动效果",
+            text = if (isZh) "自定义提醒时的声音和震动效果" else "Customize sound and vibration for reminders",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -1734,8 +1900,8 @@ private fun ReminderMethodsCard(
         
         SwitchItem(
             icon = Icons.AutoMirrored.Filled.VolumeUp,
-            title = "提醒铃声",
-            description = "悬浮提醒时播放闹钟铃声",
+            title = if (isZh) "提醒铃声" else "Reminder Sound",
+            description = if (isZh) "悬浮提醒时播放闹钟铃声" else "Play alarm sound on floating reminders",
             checked = soundEnabled,
             onCheckedChange = {
                 soundEnabled = it
@@ -1748,8 +1914,8 @@ private fun ReminderMethodsCard(
         // 震动开关
         SwitchItem(
             icon = Icons.Default.Vibration,
-            title = "提醒震动",
-            description = "悬浮提醒时震动提示",
+            title = if (isZh) "提醒震动" else "Reminder Vibration",
+            description = if (isZh) "悬浮提醒时震动提示" else "Vibrate on floating reminders",
             checked = vibrationEnabled,
             onCheckedChange = {
                 vibrationEnabled = it
@@ -1860,11 +2026,20 @@ private fun ServiceStatusOverviewStrip(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val items = listOf(
-            "AI 对话" to aiReady,
-            "在线语音" to speechReady,
-            "高德地图" to mapReady
-        )
+        val isZh = AppLocaleManager.isChinese(LocalContext.current)
+        val items = if (isZh) {
+            listOf(
+                "AI 对话" to aiReady,
+                "在线语音" to speechReady,
+                "高德地图" to mapReady
+            )
+        } else {
+            listOf(
+                "AI Chat" to aiReady,
+                "Speech" to speechReady,
+                "AMap" to mapReady
+            )
+        }
         items.forEach { (label, ready) ->
             val tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             val bg = if (ready) {
@@ -1966,14 +2141,15 @@ private fun CollapsibleCredentialSection(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val isZh = AppLocaleManager.isChinese(LocalContext.current)
                     Text(
-                        text = if (expanded) "收起" else "展开修改",
+                        text = if (expanded) (if (isZh) "收起" else "Collapse") else (if (isZh) "展开修改" else "Expand"),
                         style = MaterialTheme.typography.labelMedium,
                         color = statusColor
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "收起" else "展开",
+                        contentDescription = if (expanded) (if (isZh) "收起" else "Collapse") else (if (isZh) "展开" else "Expand"),
                         tint = statusColor,
                         modifier = Modifier.size(18.dp)
                     )
@@ -2069,12 +2245,13 @@ private fun ConnectionStateIndicator(state: SettingsViewModel.ConnectionState) {
 
 @Composable
 private fun CategorySettingsCard(onManageCategories: () -> Unit) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     SettingsCard(
-        title = "分类管理",
+        title = if (isZh) "分类管理" else "Categories",
         icon = Icons.Default.Category
     ) {
         Text(
-            text = "自定义任务分类名称和颜色",
+            text = if (isZh) "自定义任务分类名称和颜色" else "Customize task category names and colors",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -2084,7 +2261,7 @@ private fun CategorySettingsCard(onManageCategories: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("管理分类")
+            Text(if (isZh) "管理分类" else "Manage Categories")
         }
     }
 }
@@ -2094,6 +2271,7 @@ private fun CategoryManagementDialog(
     viewModel: SettingsViewModel,
     onDismiss: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val categories by viewModel.categories.collectAsState(initial = emptyList())
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var isAddingNew by remember { mutableStateOf(false) }
@@ -2103,8 +2281,16 @@ private fun CategoryManagementDialog(
         val categoryToDelete = deletingCategory!!
         AlertDialog(
             onDismissRequest = { deletingCategory = null },
-            title = { Text("删除分类") },
-            text = { Text("确定要删除分类“${categoryToDelete.name}”吗？此操作无法撤销。") },
+            title = { Text(if (isZh) "删除分类" else "Delete Category") },
+            text = {
+                Text(
+                    if (isZh) {
+                        "确定要删除分类“${categoryToDelete.displayName(true)}”吗？此操作无法撤销。"
+                    } else {
+                        "Delete category \"${categoryToDelete.displayName(false)}\"? This cannot be undone."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -2113,12 +2299,12 @@ private fun CategoryManagementDialog(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("删除")
+                    Text(if (isZh) "删除" else "Delete")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingCategory = null }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -2145,7 +2331,7 @@ private fun CategoryManagementDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "分类管理",
+                        text = if (isZh) "分类管理" else "Categories",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -2201,7 +2387,7 @@ private fun CategoryManagementDialog(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("添加新分类")
+                        Text(if (isZh) "添加新分类" else "Add Category")
                     }
                 }
             }
@@ -2225,6 +2411,7 @@ private fun CategoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        val isZh = AppLocaleManager.isChinese(LocalContext.current)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Color Circle
             Box(
@@ -2234,14 +2421,14 @@ private fun CategoryRow(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = category.name,
+                text = category.displayName(isZh),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium
             )
             if (category.isDefault) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "(默认)",
+                    text = if (isZh) "(默认)" else "(Default)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -2267,7 +2454,8 @@ private fun CategoryEditor(
     onSave: (String, String) -> Unit,
     onCancel: () -> Unit
 ) {
-    var name by remember { mutableStateOf(category?.name ?: "") }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+    var name by remember { mutableStateOf(category?.displayName(isZh) ?: "") }
     var selectedColor by remember { mutableStateOf(category?.colorHex ?: "#A8D8B9") }
     
     // 简约美观的高对比度色系 (Vibrant & Functional Colors for Task ID)
@@ -2294,7 +2482,11 @@ private fun CategoryEditor(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = if (category == null) "添加分类" else "编辑分类",
+            text = if (category == null) {
+                if (isZh) "添加分类" else "Add Category"
+            } else {
+                if (isZh) "编辑分类" else "Edit Category"
+            },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
@@ -2304,14 +2496,14 @@ private fun CategoryEditor(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("分类名称") },
+            label = { Text(if (isZh) "分类名称" else "Category Name") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
         
         Spacer(modifier = Modifier.height(16.dp))
         
-        Text("选择颜色", style = MaterialTheme.typography.labelMedium)
+        Text(if (isZh) "选择颜色" else "Choose Color", style = MaterialTheme.typography.labelMedium)
         Spacer(modifier = Modifier.height(8.dp))
         
         // Color Palette
@@ -2347,14 +2539,14 @@ private fun CategoryEditor(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("取消")
+                Text(if (isZh) "取消" else "Cancel")
             }
             Button(
                 onClick = { onSave(name, selectedColor) },
                 enabled = name.isNotBlank(),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("保存")
+                Text(if (isZh) "保存" else "Save")
             }
         }
     }

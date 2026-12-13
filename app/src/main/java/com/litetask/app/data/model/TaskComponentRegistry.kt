@@ -1,6 +1,7 @@
 package com.litetask.app.data.model
 
 import com.google.gson.JsonObject
+import com.litetask.app.util.AppLocaleManager
 import java.text.DecimalFormat
 import kotlin.math.log10
 import kotlin.math.pow
@@ -21,27 +22,46 @@ object TaskComponentRegistry {
         val toInsert: List<TaskComponentEntity>
     )
 
-    fun displayTypeName(type: ComponentType): String = when (type) {
-        ComponentType.AMAP_ROUTE -> "目的地路线"
-        ComponentType.FILE_ATTACHMENT -> "文件附件"
-        ComponentType.LINK_BOOKMARK -> "网址链接"
-        ComponentType.ACCESS_PASS -> "凭证/号牌"
-        ComponentType.RECURRENCE_RULE -> "周期重复"
-        ComponentType.VOICE_NOTE -> "语音备忘"
-        ComponentType.UNKNOWN -> "扩展组件"
+    fun displayTypeName(
+        type: ComponentType,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): String = if (isChinese) {
+        when (type) {
+            ComponentType.AMAP_ROUTE -> "目的地路线"
+            ComponentType.FILE_ATTACHMENT -> "文件附件"
+            ComponentType.LINK_BOOKMARK -> "网址链接"
+            ComponentType.ACCESS_PASS -> "凭证/号牌"
+            ComponentType.RECURRENCE_RULE -> "周期重复"
+            ComponentType.VOICE_NOTE -> "语音备忘"
+            ComponentType.UNKNOWN -> "扩展组件"
+        }
+    } else {
+        when (type) {
+            ComponentType.AMAP_ROUTE -> "Route"
+            ComponentType.FILE_ATTACHMENT -> "Attachment"
+            ComponentType.LINK_BOOKMARK -> "Link"
+            ComponentType.ACCESS_PASS -> "Pass / Code"
+            ComponentType.RECURRENCE_RULE -> "Recurrence"
+            ComponentType.VOICE_NOTE -> "Voice Note"
+            ComponentType.UNKNOWN -> "Extension"
+        }
     }
 
-    fun chipSummary(component: TaskComponent, maxLength: Int = 18): String {
+    fun chipSummary(
+        component: TaskComponent,
+        maxLength: Int = 18,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): String {
         val raw = when (component) {
             is TaskComponent.AMapComponent -> {
-                val base = component.data.endName.ifBlank { "目的地" }
-                val eta = AMapRouteSupport.formatDurationShort(component.data.estimatedDurationSec)
+                val base = component.data.endName.ifBlank { if (isChinese) "目的地" else "Destination" }
+                val eta = AMapRouteSupport.formatDurationShort(component.data.estimatedDurationSec, isChinese)
                 if (eta != null) "$base · $eta" else base
             }
             is TaskComponent.FileComponent -> component.data.effectiveDisplayName()
             is TaskComponent.LinkComponent -> {
                 val host = LinkAndPassSupport.extractHostDisplay(component.data.url)
-                component.data.title?.trim()?.takeIf { it.isNotEmpty() } ?: host.ifBlank { "链接" }
+                component.data.title?.trim()?.takeIf { it.isNotEmpty() } ?: host.ifBlank { if (isChinese) "链接" else "Link" }
             }
             is TaskComponent.AccessPassComponent -> {
                 val code = component.data.primaryCode.trim()
@@ -49,16 +69,18 @@ object TaskComponentRegistry {
                 when {
                     code.isNotBlank() && title.isNotBlank() && code.length <= 10 -> "$title $code"
                     code.isNotBlank() -> code
-                    else -> title.ifBlank { "凭证" }
+                    else -> title.ifBlank { if (isChinese) "凭证" else "Pass" }
                 }
             }
-            is TaskComponent.RecurrenceComponent -> RecurrenceEngine.formatRuleSummary(component.data)
+            is TaskComponent.RecurrenceComponent -> RecurrenceEngine.formatRuleSummary(component.data, isChinese)
             is TaskComponent.VoiceNoteComponent -> {
                 val clock = VoiceNoteSupport.formatDurationClock(component.data.durationMs)
                 component.data.label?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it · $clock" }
-                    ?: "语音 $clock"
+                    ?: if (isChinese) "语音 $clock" else "Voice $clock"
             }
-            is TaskComponent.UnknownComponent -> component.rawType.ifBlank { "未知组件" }
+            is TaskComponent.UnknownComponent -> component.rawType.ifBlank {
+                if (isChinese) "未知组件" else "Unknown"
+            }
         }
         return truncateText(raw, maxLength)
     }
@@ -69,7 +91,9 @@ object TaskComponentRegistry {
             component.data.endAddress?.takeIf { it.isNotBlank() }?.let {
                 append(' ').append(it)
             }
-            component.data.startName.takeIf { it.isNotBlank() && it != "我的位置" }?.let {
+            component.data.startName.takeIf {
+                it.isNotBlank() && !AMapRouteSupport.isDefaultOriginLabel(it)
+            }?.let {
                 append(' ').append(it)
             }
         }
@@ -113,7 +137,12 @@ object TaskComponentRegistry {
         val task = composite.task
         if (task.title.contains(q, ignoreCase = true)) return true
         if (task.description?.contains(q, ignoreCase = true) == true) return true
-        if (composite.category?.name?.contains(q, ignoreCase = true) == true) return true
+        if (composite.category?.let {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.displayName(true).contains(q, ignoreCase = true) ||
+                    it.displayName(false).contains(q, ignoreCase = true)
+            } == true
+        ) return true
         if (composite.subTasks.any { it.content.contains(q, ignoreCase = true) }) return true
         return composite.components.any { entity ->
             val comp = entity.toTaskComponent()
@@ -134,44 +163,58 @@ object TaskComponentRegistry {
         }
     }
 
-    fun formatCalendarDescriptionLines(components: List<TaskComponent>): List<String> {
+    fun formatCalendarDescriptionLines(
+        components: List<TaskComponent>,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): List<String> {
         return components.mapNotNull { component ->
             when (component) {
                 is TaskComponent.AMapComponent -> {
                     val data = component.data
-                    val modeLabel = with(AMapRouteSupport) { data.resolvedTravelMode().label }
-                    val originPart = data.startName.takeIf { it.isNotBlank() && it != "我的位置" }
-                        ?.let { "从 $it " } ?: ""
+                    val modeLabel = with(AMapRouteSupport) { data.resolvedTravelMode().localizedLabel(isChinese) }
+                    val originPart = data.startName.takeIf {
+                        it.isNotBlank() && !AMapRouteSupport.isDefaultOriginLabel(it)
+                    }?.let { if (isChinese) "从 $it " else "From $it " } ?: ""
                     val addrPart = data.endAddress?.takeIf { it.isNotBlank() && it != data.endName }
                         ?.let { " ($it)" } ?: ""
                     val etaPart = AMapRouteSupport.formatEtaSummary(
                         data.estimatedDurationSec,
-                        data.estimatedDistanceMeters
+                        data.estimatedDistanceMeters,
+                        isChinese
                     )?.let { " [$modeLabel · $it]" } ?: " [$modeLabel]"
-                    "目的地: $originPart${data.endName}$addrPart$etaPart"
+                    if (isChinese) {
+                        "目的地: $originPart${data.endName}$addrPart$etaPart"
+                    } else {
+                        "Destination: $originPart${data.endName}$addrPart$etaPart"
+                    }
                 }
                 is TaskComponent.FileComponent -> {
                     val size = formatSizeSafe(component.data.fileSize)
-                    "附件: ${component.data.effectiveDisplayName()} ($size)"
+                    if (isChinese) "附件: ${component.data.effectiveDisplayName()} ($size)"
+                    else "Attachment: ${component.data.effectiveDisplayName()} ($size)"
                 }
                 is TaskComponent.LinkComponent -> {
                     val title = with(LinkAndPassSupport) { component.data.effectiveTitle() }
-                    "链接: $title (${component.data.url})"
+                    if (isChinese) "链接: $title (${component.data.url})"
+                    else "Link: $title (${component.data.url})"
                 }
                 is TaskComponent.AccessPassComponent -> {
-                    val label = LinkAndPassSupport.AccessPassType.fromCode(component.data.passType).label
+                    val label = LinkAndPassSupport.AccessPassType.fromCode(component.data.passType).localizedLabel(isChinese)
                     val sec = component.data.secondarySecret?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
                     "$label: ${component.data.title} ${component.data.primaryCode}$sec"
                 }
                 is TaskComponent.RecurrenceComponent -> {
-                    "重复规则: ${RecurrenceEngine.formatRuleSummary(component.data)}"
+                    val prefix = if (isChinese) "重复规则" else "Recurrence"
+                    "$prefix: ${RecurrenceEngine.formatRuleSummary(component.data, isChinese)}"
                 }
                 is TaskComponent.VoiceNoteComponent -> {
                     val clock = VoiceNoteSupport.formatDurationClock(component.data.durationMs)
-                    val title = component.data.label?.trim()?.takeIf { it.isNotEmpty() } ?: "语音备忘"
+                    val title = component.data.label?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: if (isChinese) "语音备忘" else "Voice Note"
                     val transcriptPart = component.data.transcript?.trim()?.takeIf { it.isNotEmpty() }
                         ?.let { " - ${truncateText(it, 60)}" } ?: ""
-                    "语音: $title ($clock)$transcriptPart"
+                    if (isChinese) "语音: $title ($clock)$transcriptPart"
+                    else "Voice: $title ($clock)$transcriptPart"
                 }
                 is TaskComponent.UnknownComponent -> null
             }

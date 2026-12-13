@@ -18,6 +18,7 @@ import com.litetask.app.data.model.ReminderTimeUnit
 import com.litetask.app.data.model.ReminderType
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -38,38 +39,70 @@ object AiTaskComponentParser {
     const val PROMPT_JSON_FIELDS =
         """"links":[{"url":"https://...","title":"..."}],"passes":[{"passType":"MEETING","title":"...","primaryCode":"...","secondarySecret":"..."}],"recurrence":{"freq":"WEEKLY","interval":1,"daysOfWeek":[3,5],"endType":"NEVER"}"""
 
+    private const val PROMPT_COMPONENT_RULES_EN = """
+- **Links & Deep Links (`links`)**: If the input contains explicit web URLs (docs, PRs, meeting URLs) or app deep links, include optional array `links`: `[{"url":"https://...","title":"Short title","category":"WEB|CODE|DOC|VIDEO|SHOP|DEEPLINK"}]`.
+- **Access Passes & Codes (`passes`)**: If the input mentions a meeting ID/passcode, parcel pickup code, train seat/gate, or booking/verification code, include optional array `passes`: `[{"passType":"MEETING|PICKUP|TICKET|VERIFY|SEAT|OTHER","title":"e.g. Zoom / Parcel Locker","primaryCode":"Main code","secondarySecret":"Passcode or gate (optional)","providerName":"Platform (optional)","actionUrl":"Optional direct URL"}]`.
+- **Recurrence Rules (`recurrence`)**: If recurring (e.g., "daily", "every 3 days", "weekdays", "Wed & Fri", "15th of each month", "yearly", "5 times", "until Dec 31"), include optional object `recurrence`: `{"freq":"DAILY|WEEKLY|MONTHLY|YEARLY|INTERVAL_DAYS","interval":1,"daysOfWeek":[3,5],"dayOfMonth":15,"endType":"NEVER|AFTER_COUNT|UNTIL_DATE","remainingCount":5,"untilDate":"2026-12-31"}` (`daysOfWeek` uses ISO Mon=1..Sun=7)."""
+
+    private const val PROMPT_JSON_FIELDS_EN =
+        """"links":[{"url":"https://...","title":"..."}],"passes":[{"passType":"MEETING","title":"...","primaryCode":"...","secondarySecret":"..."}],"recurrence":{"freq":"WEEKLY","interval":1,"daysOfWeek":[3,5],"endType":"NEVER"}"""
+
     private const val ONE_HOUR_MILLIS = 3_600_000L
 
     fun buildComponentRulesPrompt(options: AiTaskParseOptions): String = buildString {
-        appendLine(PROMPT_COMPONENT_RULES.trimIndent())
+        val isZh = AppLocaleManager.isChinese()
+        appendLine((if (isZh) PROMPT_COMPONENT_RULES else PROMPT_COMPONENT_RULES_EN).trimIndent())
         if (options.hasTravelTools) {
             appendLine(
-                "- **目的地与出行方式 (`destination`)**: 若文本涉及外出的地点/店铺/车站/医院等，优先调用地图工具确认真实地点后，将结果直接写成对象 `\"destination\":{\"name\":\"地点名\",\"address\":\"详细地址\",\"lng\":116.39,\"lat\":39.90,\"adcode\":\"110101\",\"travelMode\":\"driving|transit|walking|bicycling\"}`；若工具未查到确切坐标，也可只填字符串地名。用户的默认出行偏好为 `${options.preferredTravelModeCode}`，若文本提到\"打车/开车\"用 `driving`、\"坐地铁/公交\"用 `transit`、\"步行/走路\"用 `walking`、\"骑车\"用 `bicycling`。"
+                if (isZh) {
+                    "- **目的地与出行方式 (`destination`)**: 若文本涉及外出的地点/店铺/车站/医院等，优先调用地图工具确认真实地点后，将结果直接写成对象 `\"destination\":{\"name\":\"地点名\",\"address\":\"详细地址\",\"lng\":116.39,\"lat\":39.90,\"adcode\":\"110101\",\"travelMode\":\"driving|transit|walking|bicycling\"}`；若工具未查到确切坐标，也可只填字符串地名。用户的默认出行偏好为 `${options.preferredTravelModeCode}`，若文本提到\"打车/开车\"用 `driving`、\"坐地铁/公交\"用 `transit`、\"步行/走路\"用 `walking`、\"骑车\"用 `bicycling`。"
+                } else {
+                    "- **Destination & Travel Mode (`destination`)**: If the task involves going to a place/store/station/hospital, prefer verifying it with map tools first and write `\"destination\":{\"name\":\"Place\",\"address\":\"Full address\",\"lng\":116.39,\"lat\":39.90,\"adcode\":\"110101\",\"travelMode\":\"driving|transit|walking|bicycling\"}`, or a plain string if coordinates are unavailable. User default travel mode is `${options.preferredTravelModeCode}`; infer `driving`, `transit`, `walking`, or `bicycling` when mentioned."
+                }
             )
         } else {
             appendLine(
-                "- **目的地与出行方式 (`destination`)**: 若涉及具体地点，填写清晰的地点字符串 `\"destination\":\"地点名\"`；若同时提及出行方式（开车/公交地铁/步行/骑车），可用对象 `{\"name\":\"地点名\",\"travelMode\":\"driving|transit|walking|bicycling\"}`。"
+                if (isZh) {
+                    "- **目的地与出行方式 (`destination`)**: 若涉及具体地点，填写清晰的地点字符串 `\"destination\":\"地点名\"`；若同时提及出行方式（开车/公交地铁/步行/骑车），可用对象 `{\"name\":\"地点名\",\"travelMode\":\"driving|transit|walking|bicycling\"}`。"
+                } else {
+                    "- **Destination & Travel Mode (`destination`)**: If a location is involved, provide `\"destination\":\"Place\"` or `{\"name\":\"Place\",\"travelMode\":\"driving|transit|walking|bicycling\"}` when a travel mode is mentioned."
+                }
             )
         }
         if (options.anchorLocationsSummary.isNotBlank()) {
-            appendLine("- **用户常用空间锚点（如“回家/去公司/回学校”可直接参考）**: ${options.anchorLocationsSummary}")
+            appendLine(
+                if (isZh) {
+                    "- **用户常用空间锚点（如“回家/去公司/回学校”可直接参考）**: ${options.anchorLocationsSummary}"
+                } else {
+                    "- **Saved Anchor Locations (e.g. home/work/school)**: ${options.anchorLocationsSummary}"
+                }
+            )
         }
         if (options.autoSubTasks) {
             appendLine(
-                "- **自动拆解子任务 (`subTasks`)**: 当任务包含多阶段准备或明确执行步骤时（如准备答辩、办签证、旅行清单、项目上线），主动拆解 2~6 个简洁可执行的步骤放入字符串数组 `\"subTasks\":[\"步骤1\",\"步骤2\"]`；极其简单的单步杂事可省略。"
+                if (isZh) {
+                    "- **自动拆解子任务 (`subTasks`)**: 当任务包含多阶段准备或明确执行步骤时（如准备答辩、办签证、旅行清单、项目上线），主动拆解 2~6 个简洁可执行的步骤放入字符串数组 `\"subTasks\":[\"步骤1\",\"步骤2\"]`；极其简单的单步杂事可省略。"
+                } else {
+                    "- **Auto Subtasks (`subTasks`)**: For multi-step or preparation-heavy tasks, proactively break down 2-6 actionable steps into `\"subTasks\":[\"Step 1\",\"Step 2\"]`; omit for trivial one-step errands."
+                }
             )
         }
         if (options.autoReminders) {
             appendLine(
-                "- **自动配置提醒 (`reminders`)**: 根据用户语气中提到的提前量（如“提前半小时叫我”、“开始时提醒”、“截止前1小时”、“提前一天准备”）或重要日程需要，填入可选字符串数组 `\"reminders\"`，合法格式：`\"at_start\"`、`\"before_start_1h\"`、`\"before_start_1d\"`、`\"before_end_1h\"`、`\"before_end_1d\"`、`\"before_start:30m\"`、`\"before_end:30m\"`、`\"before_start:2h\"`。"
+                if (isZh) {
+                    "- **自动配置提醒 (`reminders`)**: 根据用户语气中提到的提前量（如“提前半小时叫我”、“开始时提醒”、“截止前1小时”、“提前一天准备”）或重要日程需要，填入可选字符串数组 `\"reminders\"`，合法格式：`\"at_start\"`、`\"before_start_1h\"`、`\"before_start_1d\"`、`\"before_end_1h\"`、`\"before_end_1d\"`、`\"before_start:30m\"`、`\"before_end:30m\"`、`\"before_start:2h\"`。"
+                } else {
+                    "- **Auto Reminders (`reminders`)**: Based on lead times mentioned or importance, add optional `\"reminders\"` array using tokens: `\"at_start\"`, `\"before_start_1h\"`, `\"before_start_1d\"`, `\"before_end_1h\"`, `\"before_end_1d\"`, `\"before_start:30m\"`, `\"before_end:30m\"`, `\"before_start:2h\"`."
+                }
             )
         }
     }.trim()
 
     fun buildJsonFieldsExample(options: AiTaskParseOptions): String = buildString {
-        append(PROMPT_JSON_FIELDS)
+        val isZh = AppLocaleManager.isChinese()
+        append(if (isZh) PROMPT_JSON_FIELDS else PROMPT_JSON_FIELDS_EN)
         if (options.autoSubTasks) {
-            append(""","subTasks":["步骤1","步骤2"]""")
+            append(if (isZh) ""","subTasks":["步骤1","步骤2"]""" else ""","subTasks":["Step 1","Step 2"]""")
         }
         if (options.autoReminders) {
             append(""","reminders":["at_start","before_start:30m"]""")
@@ -91,11 +124,14 @@ object AiTaskComponentParser {
         existingTaskLookup: suspend (Long) -> Task? = { null }
     ): Result<List<Task>> = runCatching {
         val jsonArray = extractTaskJsonArray(rawContent)
-            ?: throw IllegalArgumentException("AI 返回内容中不包含合法的任务 JSON 数组")
+            ?: throw IllegalArgumentException(
+                if (AppLocaleManager.isChinese()) "AI 返回内容中不包含合法的任务 JSON 数组"
+                else "AI response does not contain a valid task JSON array"
+            )
 
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-        val fallbackIsoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.getDefault())
-        val fallbackDateOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT)
+        val fallbackIsoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT)
+        val fallbackDateOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
 
         val tasks = mutableListOf<Task>()
         for (elem in jsonArray) {
@@ -306,9 +342,12 @@ object AiTaskComponentParser {
 
     private fun resolveLegacyTaskType(typeName: String): TaskType = when {
         typeName.contains("工作") || typeName.equals("WORK", ignoreCase = true) -> TaskType.WORK
-        typeName.contains("生活") || typeName.equals("LIFE", ignoreCase = true) -> TaskType.LIFE
-        typeName.contains("学习") || typeName.equals("STUDY", ignoreCase = true) -> TaskType.STUDY
-        typeName.contains("紧急") || typeName.equals("URGENT", ignoreCase = true) -> TaskType.URGENT
+        typeName.contains("生活") || typeName.equals("LIFE", ignoreCase = true) ||
+            typeName.equals("PERSONAL", ignoreCase = true) -> TaskType.LIFE
+        typeName.contains("学习") || typeName.equals("STUDY", ignoreCase = true) ||
+            typeName.equals("LEARN", ignoreCase = true) -> TaskType.STUDY
+        typeName.contains("紧急") || typeName.equals("URGENT", ignoreCase = true) ||
+            typeName.equals("EMERGENCY", ignoreCase = true) -> TaskType.URGENT
         else -> TaskType.WORK
     }
 
@@ -329,7 +368,8 @@ object AiTaskComponentParser {
                         it.isNotEmpty() &&
                             !it.equals("null", ignoreCase = true) &&
                             it != "无" &&
-                            it != "none"
+                            !it.equals("none", ignoreCase = true) &&
+                            !it.equals("n/a", ignoreCase = true)
                     }
                 if (destStr != null) {
                     task.parsedDestination = destStr
@@ -341,7 +381,12 @@ object AiTaskComponentParser {
                     ?: destObj.optStr("endName")
                     ?: destObj.optStr("end_name")
                     ?: destObj.optStr("destination"))
-                    ?.takeIf { !it.equals("null", ignoreCase = true) && it != "无" }
+                    ?.takeIf {
+                        !it.equals("null", ignoreCase = true) &&
+                            it != "无" &&
+                            !it.equals("none", ignoreCase = true) &&
+                            !it.equals("n/a", ignoreCase = true)
+                    }
                     ?: return
                 val address = destObj.optStr("address") ?: destObj.optStr("endAddress") ?: destObj.optStr("end_address")
                 val lng = destObj.optDouble("lng")
@@ -362,7 +407,7 @@ object AiTaskComponentParser {
                 task.parsedTravelMode = travelMode
                 if (lng != 0.0 && lat != 0.0) {
                     task.parsedRouteSpec = AMapRouteData(
-                        startName = "我的位置",
+                        startName = if (AppLocaleManager.isChinese()) "我的位置" else "My Location",
                         endName = name,
                         endAddress = address,
                         endLat = lat,

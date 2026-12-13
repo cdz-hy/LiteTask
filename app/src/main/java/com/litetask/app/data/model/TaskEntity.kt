@@ -110,11 +110,14 @@ data class Task(
     val isFinished: Boolean get() = isDone || isExpired
     
     // 计算属性：获取任务的实际状态描述
-    val statusDescription: String get() = when {
-        isDone -> "已完成"
-        isExpired -> "已过期"
-        System.currentTimeMillis() < startTime -> "未开始"
-        else -> "进行中"
+    val statusDescription: String get() {
+        val zh = com.litetask.app.util.AppLocaleManager.isChinese()
+        return when {
+            isDone -> if (zh) "已完成" else "Completed"
+            isExpired -> if (zh) "已过期" else "Expired"
+            System.currentTimeMillis() < startTime -> if (zh) "未开始" else "Not Started"
+            else -> if (zh) "进行中" else "In Progress"
+        }
     }
     
     // AI 解析目的地与快捷组件草稿 (临时字段，不入库)

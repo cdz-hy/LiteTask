@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.litetask.app.data.local.PreferenceManager
 import com.litetask.app.data.model.TaskComponentRegistry
 import com.litetask.app.data.model.TaskDetailComposite
+import com.litetask.app.data.model.displayName
 import com.litetask.app.data.model.sortedByOrder
 import com.litetask.app.data.model.toTaskComponentsSafe
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -126,13 +127,18 @@ object CalendarSyncHelper {
         includeFinished: Boolean = false,
         includeReminders: Boolean = true
     ): Result<CalendarPushResult> {
+        val isZh = AppLocaleManager.isChinese(context)
         if (!hasCalendarPermissions(context)) {
-            return Result.failure(SecurityException("缺少系统日历读写权限"))
+            return Result.failure(
+                SecurityException(if (isZh) "缺少系统日历读写权限" else "Calendar read/write permission required")
+            )
         }
 
         val resolver = context.contentResolver
         val targetCalendar = resolveTargetCalendar(resolver, targetCalendarId)
-            ?: return Result.failure(IllegalStateException("未找到可用的系统日历账户"))
+            ?: return Result.failure(
+                IllegalStateException(if (isZh) "未找到可用的系统日历账户" else "No writable system calendar found")
+            )
 
         val (calendarId, calendarName) = targetCalendar
         val existingMap = queryExistingLiteTaskEvents(resolver, context.packageName)
@@ -206,8 +212,11 @@ object CalendarSyncHelper {
         daysAhead: Int = 30,
         includeReminders: Boolean = true
     ): Result<List<ExternalCalendarEvent>> {
+        val isZh = AppLocaleManager.isChinese(context)
         if (!hasCalendarPermissions(context)) {
-            return Result.failure(SecurityException("缺少系统日历读取权限"))
+            return Result.failure(
+                SecurityException(if (isZh) "缺少系统日历读取权限" else "Calendar read permission required")
+            )
         }
 
         val resolver = context.contentResolver
@@ -304,11 +313,12 @@ object CalendarSyncHelper {
             return UpsertOutcome.SKIPPED
         }
 
+        val isZh = AppLocaleManager.isChinese()
         val safeStart = task.startTime.takeIf { it > 0L } ?: System.currentTimeMillis()
         val safeEnd = maxOf(task.deadline, safeStart + 60_000L)
         val displayTitle = when {
-            task.isDone -> "[已完成] ${task.title}"
-            task.isExpired -> "[已过期] ${task.title}"
+            task.isDone -> if (isZh) "[已完成] ${task.title}" else "[Done] ${task.title}"
+            task.isExpired -> if (isZh) "[已过期] ${task.title}" else "[Overdue] ${task.title}"
             else -> task.title
         }
         val parsedComponents = detail.components.toTaskComponentsSafe()
@@ -316,19 +326,22 @@ object CalendarSyncHelper {
         val componentLines = TaskComponentRegistry.formatCalendarDescriptionLines(parsedComponents)
 
         val description = buildString {
-            detail.category?.name?.let { append("分类: $it\n") }
+            detail.category?.let {
+                val catLabel = if (isZh) "分类" else "Category"
+                append("$catLabel: ${it.displayName(isZh)}\n")
+            }
             if (!task.description.isNullOrBlank()) {
                 append(task.description.trim()).append("\n")
             }
             if (detail.subTasks.isNotEmpty()) {
-                append("\n子任务:\n")
+                append(if (isZh) "\n子任务:\n" else "\nSubtasks:\n")
                 detail.subTasks.sortedByOrder().forEach { sub ->
                     val mark = if (sub.isCompleted) "[x]" else "[ ]"
                     append("- $mark ${sub.content}\n")
                 }
             }
             if (componentLines.isNotEmpty()) {
-                append("\n扩展组件:\n")
+                append(if (isZh) "\n扩展组件:\n" else "\nAttachments & Details:\n")
                 componentLines.forEach { line -> append("- $line\n") }
             }
         }.trim()
@@ -455,7 +468,9 @@ object CalendarSyncHelper {
 
             while (c.moveToNext()) {
                 val id = if (idxId >= 0) c.getLong(idxId) else continue
-                val name = (if (idxName >= 0) c.getString(idxName) else null)?.takeIf { it.isNotBlank() } ?: "系统日历"
+                val isZh = AppLocaleManager.isChinese()
+                val name = (if (idxName >= 0) c.getString(idxName) else null)?.takeIf { it.isNotBlank() }
+                    ?: if (isZh) "系统日历" else "System Calendar"
                 val accountName = (if (idxAccount >= 0) c.getString(idxAccount) else null).orEmpty()
                 val accountType = (if (idxType >= 0) c.getString(idxType) else null).orEmpty()
                 val isPrimary = idxPrimary >= 0 && c.getInt(idxPrimary) == 1
@@ -466,7 +481,7 @@ object CalendarSyncHelper {
                     WritableCalendarOption(
                         id = id,
                         displayName = name,
-                        accountName = accountName.ifBlank { "本地日历" },
+                        accountName = accountName.ifBlank { if (isZh) "本地日历" else "Local Calendar" },
                         isPrimary = isPrimary,
                         isLocalLiteTask = isLocalLiteTask
                     )

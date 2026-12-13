@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import com.litetask.app.R
 import com.litetask.app.data.ai.SubTaskGenerationMode
 import com.litetask.app.data.model.SubTask
 import com.litetask.app.data.model.Task
+import com.litetask.app.util.AppLocaleManager
 import org.burnoutcrew.reorderable.*
 import java.util.UUID
 
@@ -51,10 +53,16 @@ data class UiSubTask(
     val content: String
 )
 
-private val QUICK_REFINE_OPTIONS = listOf(
+private val QUICK_REFINE_OPTIONS_ZH = listOf(
     "再细化一点" to "请把偏笼统的步骤再拆分细化，写出具体做法",
     "精简为3步" to "请合并精简成 3 个核心步骤即可",
     "换一版思路" to "请换一个更高效的执行推进思路重新生成"
+)
+
+private val QUICK_REFINE_OPTIONS_EN = listOf(
+    "More Detailed" to "Break down broad steps into concrete actionable sub-steps",
+    "3 Key Steps" to "Consolidate into 3 essential core steps",
+    "New Approach" to "Regenerate with a more efficient execution strategy"
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -174,11 +182,13 @@ fun SubTaskConfirmationDialog(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    val isZhHeader = AppLocaleManager.isChinese(LocalContext.current)
                     Text(
-                        text = if (editableSubTasks.isNotEmpty())
-                            "AI 为你拆解了 ${editableSubTasks.size} 个子任务"
-                        else
-                            "未生成子任务",
+                        text = if (editableSubTasks.isNotEmpty()) {
+                            if (isZhHeader) "AI 为你拆解了 ${editableSubTasks.size} 个子任务" else "AI generated ${editableSubTasks.size} subtasks"
+                        } else {
+                            if (isZhHeader) "未生成子任务" else "No subtasks generated"
+                        },
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
@@ -199,7 +209,11 @@ fun SubTaskConfirmationDialog(
                     if (editableSubTasks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "按住左侧手柄排序 · 点击文字多行修改 · 支持手动补充或 AI 微调",
+                            text = if (isZhHeader) {
+                                "按住左侧手柄排序 · 点击文字多行修改 · 支持手动补充或 AI 微调"
+                            } else {
+                                "Hold left handle to reorder · Tap text to edit · Add or refine with AI"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                             textAlign = TextAlign.Center
@@ -214,11 +228,12 @@ fun SubTaskConfirmationDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            val refineOptions = if (AppLocaleManager.isChinese(LocalContext.current)) QUICK_REFINE_OPTIONS_ZH else QUICK_REFINE_OPTIONS_EN
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                items(QUICK_REFINE_OPTIONS) { (label, prompt) ->
+                                items(refineOptions) { (label, prompt) ->
                                     SuggestionChip(
                                         onClick = {
                                             if (!isRefining) {
@@ -246,7 +261,11 @@ fun SubTaskConfirmationDialog(
                                     onValueChange = { refineInput = it },
                                     placeholder = {
                                         Text(
-                                            text = "输入微调意见（如：第2步再细一点）",
+                                            text = if (AppLocaleManager.isChinese(LocalContext.current)) {
+                                                "输入微调意见（如：第2步再细一点）"
+                                            } else {
+                                                "Refinement notes (e.g., expand step 2)"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -292,7 +311,7 @@ fun SubTaskConfirmationDialog(
                                     } else {
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
-                                            contentDescription = "AI 微调重生成",
+                                            contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "AI 微调重生成" else "Regenerate with AI",
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -332,7 +351,7 @@ fun SubTaskConfirmationDialog(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "当前列表为空，可手动补加一步或上方重新生成",
+                                text = if (AppLocaleManager.isChinese(LocalContext.current)) "当前列表为空，可手动补加一步或上方重新生成" else "List is empty; add a step manually or regenerate above",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center
@@ -417,7 +436,7 @@ fun SubTaskConfirmationDialog(
                                             onValueChange = { newStepDraft = it },
                                             placeholder = {
                                                 Text(
-                                                    text = "+ 手动补充遗漏步骤...",
+                                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) "+ 手动补充遗漏步骤..." else "+ Add missing step manually...",
                                                     style = MaterialTheme.typography.bodyMedium
                                                 )
                                             },
@@ -455,7 +474,7 @@ fun SubTaskConfirmationDialog(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.AddCircle,
-                                                contentDescription = "手动添加步骤",
+                                                contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "手动添加步骤" else "Add step manually",
                                                 tint = if (newStepDraft.isNotBlank()) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
@@ -491,13 +510,17 @@ fun SubTaskConfirmationDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ImportStrategyPill(
-                                    text = "追加到现有末尾",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) "追加到现有末尾" else "Append to End",
                                     selected = !replaceUncompleted,
                                     modifier = Modifier.weight(1f),
                                     onClick = { replaceUncompleted = false }
                                 )
                                 ImportStrategyPill(
-                                    text = "替换原有 $existingUncompletedCount 条待办",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) {
+                                        "替换原有 $existingUncompletedCount 条待办"
+                                    } else {
+                                        "Replace $existingUncompletedCount Pending"
+                                    },
                                     selected = replaceUncompleted,
                                     modifier = Modifier.weight(1f),
                                     onClick = { replaceUncompleted = true }
@@ -519,7 +542,7 @@ fun SubTaskConfirmationDialog(
                                 ),
                                 shape = CircleShape
                             ) {
-                                Text(text = "取消", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(text = if (AppLocaleManager.isChinese(LocalContext.current)) "取消" else "Cancel", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             }
 
                             val validCount = editableSubTasks.count { it.content.isNotBlank() }
@@ -555,11 +578,12 @@ fun SubTaskConfirmationDialog(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                     }
+                                    val isZhConfirm = AppLocaleManager.isChinese(LocalContext.current)
                                     Text(
                                         text = when {
-                                            validCount == 0 -> "列表为空"
-                                            replaceUncompleted -> "替换并写入 $validCount 个"
-                                            else -> "添加 $validCount 个"
+                                            validCount == 0 -> if (isZhConfirm) "列表为空" else "Empty"
+                                            replaceUncompleted -> if (isZhConfirm) "替换并写入 $validCount 个" else "Replace ($validCount)"
+                                            else -> if (isZhConfirm) "添加 $validCount 个" else "Add $validCount"
                                         },
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
@@ -660,7 +684,7 @@ private fun EditableSubTaskItem(
             // 拖拽手柄（直接按住拖动排序）
             Icon(
                 imageVector = Icons.Default.DragHandle,
-                contentDescription = "拖拽排序",
+                contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "拖拽排序" else "Drag to reorder",
                 tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 modifier = Modifier
                     .size(24.dp)
@@ -717,12 +741,13 @@ private fun EditableSubTaskItem(
                     )
                 )
 
+                val isZhItem = AppLocaleManager.isChinese(LocalContext.current)
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(onClick = onConfirmEdit, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Check, "保存", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Check, if (isZhItem) "保存" else "Save", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = onCancelEdit, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, "取消", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, if (isZhItem) "取消" else "Cancel", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             } else {
                 Text(
@@ -739,11 +764,12 @@ private fun EditableSubTaskItem(
                 )
 
                 if (!isDragging) {
+                    val isZhIcons = AppLocaleManager.isChinese(LocalContext.current)
                     IconButton(onClick = onStartEdit, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Edit, "编辑", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, if (isZhIcons) "编辑" else "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error.copy(0.75f), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Delete, if (isZhIcons) "删除" else "Delete", tint = MaterialTheme.colorScheme.error.copy(0.75f), modifier = Modifier.size(16.dp))
                     }
                 }
             }

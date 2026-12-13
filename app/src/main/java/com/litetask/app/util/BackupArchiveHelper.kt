@@ -157,7 +157,13 @@ object BackupArchiveHelper {
         }
 
         val resolvedJson = backupJson?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("压缩包内未找到有效的 $BACKUP_JSON_ENTRY")
+            ?: throw IllegalArgumentException(
+                if (AppLocaleManager.isChinese()) {
+                    "压缩包内未找到有效的 $BACKUP_JSON_ENTRY"
+                } else {
+                    "No valid $BACKUP_JSON_ENTRY found in archive"
+                }
+            )
 
         return ArchiveReadResult(
             json = resolvedJson,

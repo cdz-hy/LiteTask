@@ -69,7 +69,8 @@ object VoiceNotePlayerManager {
         stop()
 
         if (!AttachmentStorageHelper.isVoiceNoteAccessible(context, data)) {
-            Toast.makeText(context, "语音文件不存在或不可读", Toast.LENGTH_SHORT).show()
+            val msg = if (AppLocaleManager.isChinese(context)) "语音文件不存在或不可读" else "Voice file is missing or unreadable"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -116,7 +117,8 @@ object VoiceNotePlayerManager {
                 runCatching { mp.seekTo(0) }
             }
             mp.setOnErrorListener { _, _, _ ->
-                Toast.makeText(context, "语音播放失败", Toast.LENGTH_SHORT).show()
+                val msg = if (AppLocaleManager.isChinese(context)) "语音播放失败" else "Voice playback failed"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 stop()
                 true
             }
@@ -125,7 +127,8 @@ object VoiceNotePlayerManager {
         } catch (_: Exception) {
             runCatching { mp.release() }
             mediaPlayer = null
-            Toast.makeText(context, "无法打开语音文件", Toast.LENGTH_SHORT).show()
+            val msg = if (AppLocaleManager.isChinese(context)) "无法打开语音文件" else "Unable to open voice file"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 

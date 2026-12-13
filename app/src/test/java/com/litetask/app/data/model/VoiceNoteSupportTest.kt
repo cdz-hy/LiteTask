@@ -1,11 +1,14 @@
 package com.litetask.app.data.model
 
 import com.google.gson.Gson
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.BackupArchiveHelper
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -13,6 +16,16 @@ import java.io.File
 import java.nio.file.Files
 
 class VoiceNoteSupportTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     private val gson = Gson()
 

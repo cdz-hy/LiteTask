@@ -107,7 +107,7 @@ class FocusTimerManager @Inject constructor(
             status = FocusStatus.RUNNING,
             mode = mode,
             taskId = task?.id,
-            taskTitle = task?.title ?: "自由专注",
+            taskTitle = task?.title ?: if (AppLocaleManager.isChinese(context)) "自由专注" else "Open Focus",
             plannedSeconds = plannedSeconds,
             elapsedSeconds = 0L,
             startedAtWallMillis = System.currentTimeMillis()

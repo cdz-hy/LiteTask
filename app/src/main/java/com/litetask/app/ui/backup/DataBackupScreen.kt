@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -32,11 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.litetask.app.ui.components.CalendarSyncGuideDialog
 import com.litetask.app.ui.components.CalendarSyncSettingsPanel
+import com.litetask.app.ui.components.SettingsBackupSheet
 import com.litetask.app.ui.components.formatSyncTime
 import com.litetask.app.ui.components.rememberCalendarPermissionRequester
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +49,7 @@ fun DataBackupScreen(
     viewModel: DataBackupViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val uiState by viewModel.uiState.collectAsState()
     val calendarState by viewModel.calendarSyncStore.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -54,6 +58,7 @@ fun DataBackupScreen(
     var isNavigating by remember { mutableStateOf(false) }
     var showGuideDialog by remember { mutableStateOf(false) }
     var showSyncSettingsSheet by remember { mutableStateOf(false) }
+    var showSettingsBackupSheet by remember { mutableStateOf(false) }
 
     val runWithCalendarPermission = rememberCalendarPermissionRequester(viewModel.calendarSyncStore)
     
@@ -68,7 +73,7 @@ fun DataBackupScreen(
                         viewModel.exportData(outputStream)
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "导出失败: ${e.message}" else "Export failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -85,7 +90,7 @@ fun DataBackupScreen(
                         viewModel.importData(inputStream)
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "导入失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "导入失败: ${e.message}" else "Import failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -102,7 +107,7 @@ fun DataBackupScreen(
                         viewModel.exportIcs(outputStream)
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "ICS 导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "ICS 导出失败: ${e.message}" else "ICS export failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -119,7 +124,7 @@ fun DataBackupScreen(
                         viewModel.importIcs(inputStream)
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "ICS 导入失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "ICS 导入失败: ${e.message}" else "ICS import failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -143,7 +148,7 @@ fun DataBackupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("数据管理", fontWeight = FontWeight.SemiBold) },
+                title = { Text(if (isZh) "数据管理" else "Data & Backup", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -159,10 +164,10 @@ fun DataBackupScreen(
                 },
                 actions = {
                     IconButton(onClick = { showSyncSettingsSheet = true }) {
-                        Icon(Icons.Default.Tune, contentDescription = "日历同步设置")
+                        Icon(Icons.Default.Tune, contentDescription = if (isZh) "日历同步设置" else "Calendar Sync Settings")
                     }
                     IconButton(onClick = { showGuideDialog = true }) {
-                        Icon(Icons.Default.HelpOutline, contentDescription = "日历互通说明")
+                        Icon(Icons.Default.HelpOutline, contentDescription = if (isZh) "日历互通说明" else "Calendar Sync Guide")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -181,7 +186,7 @@ fun DataBackupScreen(
         ) {
             item {
                 Text(
-                    text = "备份与恢复",
+                    text = if (isZh) "备份与恢复" else "Backup & Restore",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -190,11 +195,15 @@ fun DataBackupScreen(
 
             item {
                 BackupActionCard(
-                    title = "导出完整数据备份 (.zip)",
-                    description = "把全部任务、受管文件附件、分类、专注统计、常去地点、个人画像、AI 历史与日程建议打包为本地压缩包（.zip），换机也不丢失附件。",
+                    title = if (isZh) "导出完整数据备份 (.zip)" else "Export Full Backup (.zip)",
+                    description = if (isZh) {
+                        "把全部任务、受管文件附件、分类、专注统计、常去地点、个人画像、AI 历史与日程建议打包为本地压缩包（.zip），换机也不丢失附件。"
+                    } else {
+                        "Package all tasks, managed attachments, categories, focus stats, saved places, user profile, AI history, and schedule advice into a local .zip archive."
+                    },
                     icon = Icons.Default.CloudUpload,
                     onClick = {
-                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(Date())
                         exportLauncher.launch("LiteTask_Backup_$timestamp.zip")
                     }
                 )
@@ -202,11 +211,30 @@ fun DataBackupScreen(
 
             item {
                 BackupActionCard(
-                    title = "从备份文件恢复",
-                    description = "支持新版 .zip 完整备份包（自动还原附件文件）与旧版 .json 备份文件，已有任务和常去地点会自动合并去重。",
+                    title = if (isZh) "从备份文件恢复" else "Restore from Backup",
+                    description = if (isZh) {
+                        "支持新版 .zip 完整备份包（自动还原附件文件）与旧版 .json 备份文件，已有任务和常去地点会自动合并去重。"
+                    } else {
+                        "Supports full .zip backups (with attachments) and legacy .json files. Existing tasks and saved places are merged and deduplicated automatically."
+                    },
                     icon = Icons.Default.CloudDownload,
                     onClick = {
                         importLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"))
+                    }
+                )
+            }
+
+            item {
+                BackupActionCard(
+                    title = if (isZh) "快捷导出 / 导入配置与密钥" else "Quick Export / Import Settings & Keys",
+                    description = if (isZh) {
+                        "单独备份或恢复 AI / 语音 / 高德地图 API Key 与全部偏好开关，支持 .json 文件、剪贴板一键粘贴及 AES-256-GCM 口令加密。"
+                    } else {
+                        "Back up or restore AI, Speech, and AMap API keys plus all app preferences via .json file or clipboard, with optional AES-256-GCM encryption."
+                    },
+                    icon = Icons.Default.Key,
+                    onClick = {
+                        showSettingsBackupSheet = true
                     }
                 )
             }
@@ -218,12 +246,14 @@ fun DataBackupScreen(
                     calendarState.writableCalendars
                 ) {
                     if (calendarState.targetCalendarId <= 0L) {
-                        "自动选择主日历（无账户则创建 LiteTask）"
+                        if (isZh) "自动选择主日历（无账户则创建 LiteTask）" else "Auto-select primary calendar (creates LiteTask if none)"
                     } else {
                         calendarState.writableCalendars
                             .firstOrNull { it.id == calendarState.targetCalendarId }
                             ?.let { "${it.displayName} (${it.accountName})" }
-                            ?: calendarState.targetCalendarName.ifBlank { "自动选择主日历" }
+                            ?: calendarState.targetCalendarName.ifBlank {
+                                if (isZh) "自动选择主日历" else "Auto-select primary calendar"
+                            }
                     }
                 }
 
@@ -256,7 +286,7 @@ fun DataBackupScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "日历互通与当前策略",
+                                    text = if (isZh) "日历互通与当前策略" else "Calendar Sync & Policy",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -296,7 +326,11 @@ fun DataBackupScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = if (calendarState.hasCalendarPermission) "日历已授权" else "待授权限",
+                                        text = if (calendarState.hasCalendarPermission) {
+                                            if (isZh) "日历已授权" else "Authorized"
+                                        } else {
+                                            if (isZh) "待授权限" else "Needs Permission"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (calendarState.hasCalendarPermission) {
                                             Color(0xFF2E7D32)
@@ -309,19 +343,29 @@ fun DataBackupScreen(
                         }
 
                         Text(
-                            text = "目标系统日历：$targetCalendarSummary",
+                            text = if (isZh) "目标系统日历：$targetCalendarSummary" else "Target calendar: $targetCalendarSummary",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "同步策略：自动推送 ${if (calendarState.autoPushEnabled) "已开启" else "未开启"} · " +
-                                "导入未来 ${calendarState.pullDaysAhead} 天 · " +
-                                "同步提醒 ${if (calendarState.syncReminders) "开启" else "关闭"}",
+                            text = if (isZh) {
+                                "同步策略：自动推送 ${if (calendarState.autoPushEnabled) "已开启" else "未开启"} · " +
+                                    "导入未来 ${calendarState.pullDaysAhead} 天 · " +
+                                    "同步提醒 ${if (calendarState.syncReminders) "开启" else "关闭"}"
+                            } else {
+                                "Policy: Auto-push ${if (calendarState.autoPushEnabled) "On" else "Off"} · " +
+                                    "Pull next ${calendarState.pullDaysAhead}d · " +
+                                    "Reminders ${if (calendarState.syncReminders) "On" else "Off"}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "最近同步：推送 ${formatSyncTime(calendarState.lastPushAt)} · 导入 ${formatSyncTime(calendarState.lastPullAt)}",
+                            text = if (isZh) {
+                                "最近同步：推送 ${formatSyncTime(calendarState.lastPushAt, isZh)} · 导入 ${formatSyncTime(calendarState.lastPullAt, isZh)}"
+                            } else {
+                                "Last sync: Push ${formatSyncTime(calendarState.lastPushAt, isZh)} · Import ${formatSyncTime(calendarState.lastPullAt, isZh)}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -331,10 +375,10 @@ fun DataBackupScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                         ) {
                             OutlinedButton(onClick = { showGuideDialog = true }) {
-                                Text("完整说明")
+                                Text(if (isZh) "完整说明" else "Full Guide")
                             }
                             FilledTonalButton(onClick = { showSyncSettingsSheet = true }) {
-                                Text("同步设置")
+                                Text(if (isZh) "同步设置" else "Sync Settings")
                             }
                         }
                     }
@@ -344,7 +388,7 @@ fun DataBackupScreen(
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "通用日历文件导入与导出",
+                    text = if (isZh) "通用日历文件导入与导出" else "Universal Calendar File (.ics)",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -353,11 +397,15 @@ fun DataBackupScreen(
 
             item {
                 BackupActionCard(
-                    title = "导出为通用日历文件 (.ics)",
-                    description = "生成苹果日历、Google 日历、Outlook 等都能打开的日程文件（${if (calendarState.icsExportIncludeDone) "包含已完成/已过期任务" else "只导进行中任务"}，${if (calendarState.syncReminders) "附带提醒时间" else "不附带提醒"}）。",
+                    title = if (isZh) "导出为通用日历文件 (.ics)" else "Export as Calendar File (.ics)",
+                    description = if (isZh) {
+                        "生成苹果日历、Google 日历、Outlook 等都能打开的日程文件（${if (calendarState.icsExportIncludeDone) "包含已完成/已过期任务" else "只导进行中任务"}，${if (calendarState.syncReminders) "附带提醒时间" else "不附带提醒"}）。"
+                    } else {
+                        "Creates an .ics file compatible with Apple Calendar, Google Calendar, and Outlook (${if (calendarState.icsExportIncludeDone) "includes completed/expired" else "active tasks only"}, ${if (calendarState.syncReminders) "with reminders" else "no reminders"})."
+                    },
                     icon = Icons.Default.CalendarMonth,
                     onClick = {
-                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                        val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(Date())
                         exportIcsLauncher.launch("LiteTask_Schedule_$timestamp.ics")
                     }
                 )
@@ -365,8 +413,12 @@ fun DataBackupScreen(
 
             item {
                 BackupActionCard(
-                    title = "从日历文件导入日程",
-                    description = "从其他日历软件导出的文件导入日程并自动恢复提醒；软件里已有同时间同名任务会自动跳过。",
+                    title = if (isZh) "从日历文件导入日程" else "Import Schedule from .ics",
+                    description = if (isZh) {
+                        "从其他日历软件导出的文件导入日程并自动恢复提醒；软件里已有同时间同名任务会自动跳过。"
+                    } else {
+                        "Import events and reminders from .ics files exported by other calendar apps; matching title & time entries are skipped."
+                    },
                     icon = Icons.Default.FileDownload,
                     onClick = {
                         importIcsLauncher.launch(arrayOf("text/calendar", "application/ics", "*/*"))
@@ -377,7 +429,7 @@ fun DataBackupScreen(
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "手机系统日历双向同步",
+                    text = if (isZh) "手机系统日历双向同步" else "System Calendar Two-Way Sync",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -387,18 +439,23 @@ fun DataBackupScreen(
             item {
                 val pushTargetLabel = remember(calendarState.targetCalendarId, calendarState.targetCalendarName, calendarState.writableCalendars) {
                     if (calendarState.targetCalendarId <= 0L) {
-                        "默认手机日历"
+                        if (isZh) "默认手机日历" else "Default System Calendar"
                     } else {
                         calendarState.writableCalendars
                             .firstOrNull { it.id == calendarState.targetCalendarId }
                             ?.displayName
-                            ?: calendarState.targetCalendarName.ifBlank { "默认手机日历" }
+                            ?: calendarState.targetCalendarName.ifBlank { if (isZh) "默认手机日历" else "Default System Calendar" }
                     }
                 }
                 BackupActionCard(
-                    title = "同步任务到手机日历",
-                    description = "把${if (calendarState.pushIncludeDone) "全部任务（已完成会自动标出）" else "进行中任务"}写入「$pushTargetLabel」" +
-                        "（修改后再次同步会直接更新原条目${if (calendarState.syncReminders) "，附带系统提醒" else ""}）。",
+                    title = if (isZh) "同步任务到手机日历" else "Sync Tasks to System Calendar",
+                    description = if (isZh) {
+                        "把${if (calendarState.pushIncludeDone) "全部任务（已完成会自动标出）" else "进行中任务"}写入「$pushTargetLabel」" +
+                            "（修改后再次同步会直接更新原条目${if (calendarState.syncReminders) "，附带系统提醒" else ""}）。"
+                    } else {
+                        "Write ${if (calendarState.pushIncludeDone) "all tasks (completed marked)" else "active tasks"} to \"$pushTargetLabel\"" +
+                            " (subsequent syncs update existing events${if (calendarState.syncReminders) " with system reminders" else ""})."
+                    },
                     icon = Icons.Default.Sync,
                     onClick = {
                         runWithCalendarPermission {
@@ -410,8 +467,12 @@ fun DataBackupScreen(
 
             item {
                 BackupActionCard(
-                    title = "从系统日历导入日程",
-                    description = "读取系统日历未来 ${calendarState.pullDaysAhead} 天内的外部日程并导入 LiteTask（自动过滤本应用同步事件并防重）。",
+                    title = if (isZh) "从系统日历导入日程" else "Import Events from System Calendar",
+                    description = if (isZh) {
+                        "读取系统日历未来 ${calendarState.pullDaysAhead} 天内的外部日程并导入 LiteTask（自动过滤本应用同步事件并防重）。"
+                    } else {
+                        "Read external events in the next ${calendarState.pullDaysAhead} days into LiteTask (app-synced events and duplicates are filtered out)."
+                    },
                     icon = Icons.Default.EventAvailable,
                     onClick = {
                         runWithCalendarPermission {
@@ -449,7 +510,7 @@ fun DataBackupScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "日历互通与同步设置",
+                    text = if (isZh) "日历互通与同步设置" else "Calendar Sync Settings",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -467,6 +528,21 @@ fun DataBackupScreen(
 
     if (showGuideDialog) {
         CalendarSyncGuideDialog(onDismiss = { showGuideDialog = false })
+    }
+
+    if (showSettingsBackupSheet) {
+        SettingsBackupSheet(
+            currentSummary = remember(showSettingsBackupSheet) {
+                viewModel.getCurrentSettingsSummary()
+            },
+            onExportJson = { includeCreds, includePrefs, passphrase ->
+                viewModel.exportSettingsJson(includeCreds, includePrefs, passphrase)
+            },
+            onImportPayload = { payload, restoreCreds, restorePrefs, preserveKeys ->
+                viewModel.importSettingsPayload(payload, restoreCreds, restorePrefs, preserveKeys)
+            },
+            onDismiss = { showSettingsBackupSheet = false }
+        )
     }
 }
 

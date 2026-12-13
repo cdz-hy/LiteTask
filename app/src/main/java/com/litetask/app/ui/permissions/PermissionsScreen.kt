@@ -68,6 +68,7 @@ import com.litetask.app.reminder.PermissionHelper
 import com.litetask.app.ui.components.CalendarSyncGuideDialog
 import com.litetask.app.ui.components.rememberCalendarPermissionRequester
 import com.litetask.app.ui.settings.SettingsViewModel
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 应用权限界面
@@ -84,6 +85,7 @@ fun PermissionsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val scrollState = rememberScrollState()
     
     // 防抖状态
@@ -93,7 +95,7 @@ fun PermissionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("应用权限") },
+                title = { Text(if (isZh) "应用权限" else "App Permissions") },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -104,7 +106,7 @@ fun PermissionsScreen(
                         },
                         enabled = !isNavigating
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Default.ArrowBack, contentDescription = if (isZh) "返回" else "Back")
                     }
                 }
             )
@@ -183,8 +185,9 @@ private fun ReminderPermissionsCard(
         hasAutoStartSettings = PermissionHelper.hasAutoStartSettings(context)
     }
     
+    val isZh = AppLocaleManager.isChinese(context)
     PermissionCard(
-        title = "提醒权限",
+        title = if (isZh) "提醒权限" else "Reminder Permissions",
         icon = Icons.Default.Notifications
     ) {
         // 说明文字
@@ -195,7 +198,8 @@ private fun ReminderPermissionsCard(
             verticalAlignment = Alignment.Top
         ) {
             Text(
-                text = "部分手机系统需要手动开启以下权限，否则应用不在后台时提醒可能无法正常触发",
+                text = if (isZh) "部分手机系统需要手动开启以下权限，否则应用不在后台时提醒可能无法正常触发"
+                else "Some devices require granting these permissions manually so reminders trigger reliably when the app is in the background.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -208,8 +212,8 @@ private fun ReminderPermissionsCard(
         ) {
             // 通知权限
             PermissionItem(
-                title = "通知权限",
-                description = "允许显示提醒通知",
+                title = if (isZh) "通知权限" else "Notifications",
+                description = if (isZh) "允许显示提醒通知" else "Allow displaying reminder notifications",
                 isGranted = hasNotificationPermission,
                 onClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -224,8 +228,8 @@ private fun ReminderPermissionsCard(
             // 精确闹钟权限
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PermissionItem(
-                    title = "精确闹钟权限",
-                    description = "允许设置精确的提醒时间",
+                    title = if (isZh) "精确闹钟权限" else "Alarms & Reminders",
+                    description = if (isZh) "允许设置精确的提醒时间" else "Allow scheduling exact reminder alarms",
                     isGranted = hasExactAlarmPermission,
                     onClick = {
                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
@@ -239,8 +243,8 @@ private fun ReminderPermissionsCard(
             // 后台弹出界面权限（Android 10+）
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 PermissionItem(
-                    title = "后台弹出界面",
-                    description = "允许在后台弹出提醒界面",
+                    title = if (isZh) "后台弹出界面" else "Background Pop-up Window",
+                    description = if (isZh) "允许在后台弹出提醒界面" else "Allow launching reminder screen from background",
                     isGranted = hasBackgroundActivityPermission,
                     onClick = {
                         val intent = PermissionHelper.getBackgroundActivitySettingsIntent(context)
@@ -251,8 +255,8 @@ private fun ReminderPermissionsCard(
             
             // 锁屏显示权限
             PermissionItem(
-                title = "锁屏显示",
-                description = "允许在锁屏界面显示提醒",
+                title = if (isZh) "锁屏显示" else "Show on Lock Screen",
+                description = if (isZh) "允许在锁屏界面显示提醒" else "Allow showing reminders on the lock screen",
                 isGranted = hasLockScreenPermission,
                 onClick = {
                     val intent = PermissionHelper.getLockScreenSettingsIntent(context)
@@ -262,8 +266,8 @@ private fun ReminderPermissionsCard(
             
             // 悬浮窗权限（可选，用于增强提醒效果）
             PermissionItem(
-                title = "悬浮窗权限（可选）",
-                description = "增强亮屏时的提醒效果",
+                title = if (isZh) "悬浮窗权限（可选）" else "Display Over Other Apps (Optional)",
+                description = if (isZh) "增强亮屏时的提醒效果" else "Enhance full-screen alerts when screen is on",
                 isGranted = hasOverlayPermission,
                 onClick = {
                     val intent = PermissionHelper.getOverlaySettingsIntent(context)
@@ -274,8 +278,8 @@ private fun ReminderPermissionsCard(
             // 自启动权限（仅在有可用设置页面时显示）
             if (hasAutoStartSettings) {
                 PermissionItem(
-                    title = "自启动权限",
-                    description = "允许应用在后台被清理后自动重启",
+                    title = if (isZh) "自启动权限" else "Auto-Start Permission",
+                    description = if (isZh) "允许应用在后台被清理后自动重启" else "Keep reminder scheduling active across restarts",
                     isGranted = false, // 无法检测，始终显示"去开启"
                     onClick = {
                         context.startActivity(PermissionHelper.getAutoStartSettingsIntent(context))
@@ -292,7 +296,8 @@ private fun ReminderPermissionsCard(
         
         // 跳转到应用详情设置
         Text(
-            text = "如果提醒仍然无法正常工作，请在系统设置中：",
+            text = if (isZh) "如果提醒仍然无法正常工作，请在系统设置中："
+            else "If reminders still do not fire reliably, check System Settings:",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Medium
@@ -301,7 +306,8 @@ private fun ReminderPermissionsCard(
         Spacer(modifier = Modifier.height(4.dp))
         
         Text(
-            text = "• 开启「自启动」权限\n• 将后台限制设为「无限制」\n• 关闭应用「电池优化」",
+            text = if (isZh) "• 开启「自启动」权限\n• 将后台限制设为「无限制」\n• 关闭应用「电池优化」"
+            else "• Enable Auto-start\n• Set background battery usage to Unrestricted\n• Disable Battery Optimization",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -319,7 +325,7 @@ private fun ReminderPermissionsCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("打开应用设置")
+            Text(if (isZh) "打开应用设置" else "Open App Info Settings")
         }
     }
 }
@@ -363,8 +369,9 @@ private fun LocationPermissionsCard(
         hasLocationPermission = PermissionHelper.hasLocationPermission(context)
     }
     
+    val isZh = AppLocaleManager.isChinese(context)
     PermissionCard(
-        title = "定位权限",
+        title = if (isZh) "定位权限" else "Location Permission",
         icon = Icons.Default.LocationOn
     ) {
         // 说明文字
@@ -375,7 +382,8 @@ private fun LocationPermissionsCard(
             verticalAlignment = Alignment.Top
         ) {
             Text(
-                text = "用于搜索周边地点、生成出行路线建议，以及在您确认含地点任务时统计常去地点足迹",
+                text = if (isZh) "用于搜索周边地点、生成出行路线建议，以及在您确认含地点任务时统计常去地点足迹"
+                else "Used for nearby place searches, travel route suggestions, and recording frequent location footprints when you save location-tagged tasks.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -388,8 +396,8 @@ private fun LocationPermissionsCard(
         ) {
             // 位置权限
             PermissionItem(
-                title = "位置权限",
-                description = "允许获取设备大概或精确位置",
+                title = if (isZh) "位置权限" else "Device Location",
+                description = if (isZh) "允许获取设备大概或精确位置" else "Allow approximate or precise location access",
                 isGranted = hasLocationPermission,
                 onClick = {
                     if (hasLocationPermission) {
@@ -415,7 +423,7 @@ private fun LocationPermissionsCard(
             TextButton(onClick = {
                 context.startActivity(PermissionHelper.getLocationSettingsIntent(context))
             }) {
-                Text("前往系统设置")
+                Text(if (isZh) "前往系统设置" else "System Settings")
             }
         }
         
@@ -423,7 +431,8 @@ private fun LocationPermissionsCard(
         
         // 提示信息
         Text(
-            text = "注意：仅在您主动搜索附近地点、询问出行日程或确认含位置任务时读取位置，不会在后台持续定位；足迹记录仅存于本机，也可随时在设置中关闭或清空。",
+            text = if (isZh) "注意：仅在您主动搜索附近地点、询问出行日程或确认含位置任务时读取位置，不会在后台持续定位；足迹记录仅存于本机，也可随时在设置中关闭或清空。"
+            else "Privacy: Location is only accessed on demand during nearby search or travel analysis—never tracked continuously in background. Footprints are stored locally.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -450,8 +459,9 @@ private fun CalendarPermissionsCard(
         context.startActivity(intent)
     }
 
+    val isZh = AppLocaleManager.isChinese(context)
     PermissionCard(
-        title = "日历权限",
+        title = if (isZh) "日历权限" else "Calendar Permission",
         icon = Icons.Default.CalendarMonth
     ) {
         Row(
@@ -461,7 +471,8 @@ private fun CalendarPermissionsCard(
             verticalAlignment = Alignment.Top
         ) {
             Text(
-                text = "用于手机系统日历双向同步（把任务与提醒写入手机日历、选择写入账户，以及从手机日历导入日程）",
+                text = if (isZh) "用于手机系统日历双向同步（把任务与提醒写入手机日历、选择写入账户，以及从手机日历导入日程）"
+                else "Used for two-way sync with device calendar (pushing tasks/reminders and importing external events).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -472,8 +483,8 @@ private fun CalendarPermissionsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PermissionItem(
-                title = "日历读写权限",
-                description = "允许读取和写入手机系统日历中的日程",
+                title = if (isZh) "日历读写权限" else "Calendar Read & Write",
+                description = if (isZh) "允许读取和写入手机系统日历中的日程" else "Allow reading and writing events in system calendars",
                 isGranted = calendarState.hasCalendarPermission,
                 onClick = {
                     if (calendarState.hasCalendarPermission) {
@@ -493,7 +504,7 @@ private fun CalendarPermissionsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = { openAppSettings() }) {
-                Text("前往系统设置")
+                Text(if (isZh) "前往系统设置" else "System Settings")
             }
             TextButton(onClick = onShowGuide) {
                 Icon(
@@ -502,14 +513,15 @@ private fun CalendarPermissionsCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("同步说明与隐私")
+                Text(if (isZh) "同步说明与隐私" else "Sync & Privacy Guide")
             }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-            text = "注意：日历权限仅在您启用自动推送或手动执行系统日历双向同步时读取或写入本地设备日历，不会上传任何日程至外部服务器；若系统不再弹出授权框，请点「前往系统设置」手动开启。",
+            text = if (isZh) "注意：日历权限仅在您启用自动推送或手动执行系统日历双向同步时读取或写入本地设备日历，不会上传任何日程至外部服务器；若系统不再弹出授权框，请点「前往系统设置」手动开启。"
+            else "Note: Calendar access runs strictly on-device when auto-push or manual sync is invoked. No events are sent to external servers.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -588,16 +600,17 @@ private fun PermissionItem(
             )
         }
         
+        val isZh = AppLocaleManager.isChinese()
         if (isGranted) {
             Icon(
                 Icons.Default.CheckCircle,
-                contentDescription = "已开启",
+                contentDescription = if (isZh) "已开启" else "Granted",
                 tint = Color(0xFF4CAF50),
                 modifier = Modifier.size(24.dp)
             )
         } else {
             TextButton(onClick = onClick) {
-                Text("去开启")
+                Text(if (isZh) "去开启" else "Enable")
             }
         }
     }

@@ -2,6 +2,7 @@ package com.litetask.app.data.model
 
 import com.litetask.app.data.repository.AMapWeatherForecastDay
 import com.litetask.app.data.repository.AMapWeatherReport
+import com.litetask.app.util.AppLocaleManager
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -17,16 +18,23 @@ object AMapRouteSupport {
 
     enum class TravelMode(
         val code: String,
-        val label: String,
+        val labelZh: String,
+        val labelEn: String,
         val amapCode: Int,
         val baiduMode: String,
         val qqType: String,
         val webMode: String
     ) {
-        DRIVING("driving", "驾车", 0, "driving", "drive", "car"),
-        TRANSIT("transit", "公交地铁", 1, "transit", "bus", "bus"),
-        WALKING("walking", "步行", 2, "walking", "walk", "walk"),
-        BICYCLING("bicycling", "骑行", 3, "riding", "bike", "ride");
+        DRIVING("driving", "驾车", "Driving", 0, "driving", "drive", "car"),
+        TRANSIT("transit", "公交地铁", "Transit", 1, "transit", "bus", "bus"),
+        WALKING("walking", "步行", "Walking", 2, "walking", "walk", "walk"),
+        BICYCLING("bicycling", "骑行", "Cycling", 3, "riding", "bike", "ride");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(code: String?): TravelMode {
@@ -36,10 +44,16 @@ object AMapRouteSupport {
         }
     }
 
-    enum class DrivingStrategy(val code: Int, val label: String) {
-        SPEED(0, "速度优先"),
-        AVOID_TOLL(1, "少收费"),
-        SHORT_DISTANCE(2, "距离优先");
+    enum class DrivingStrategy(val code: Int, val labelZh: String, val labelEn: String) {
+        SPEED(0, "速度优先", "Fastest"),
+        AVOID_TOLL(1, "少收费", "Avoid Tolls"),
+        SHORT_DISTANCE(2, "距离优先", "Shortest");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(code: Int): DrivingStrategy =
@@ -60,6 +74,15 @@ object AMapRouteSupport {
         val appDisplayName: String
     )
 
+    fun isDefaultOriginLabel(name: String?): Boolean {
+        val cleaned = name?.trim().orEmpty()
+        return cleaned.isBlank() ||
+            cleaned == "我的位置" ||
+            cleaned.equals("My Location", ignoreCase = true) ||
+            cleaned == "当前定位" ||
+            cleaned.equals("Current Location", ignoreCase = true)
+    }
+
     fun AMapRouteData.resolvedTravelMode(): TravelMode = TravelMode.fromCode(travelMode)
 
     fun AMapRouteData.resolvedDrivingStrategy(): DrivingStrategy = DrivingStrategy.fromCode(strategy)
@@ -67,15 +90,26 @@ object AMapRouteSupport {
     fun AMapRouteData.hasExplicitOrigin(): Boolean =
         startLat != null && startLng != null && startLat != 0.0 && startLng != 0.0
 
-    fun formatDurationShort(durationSec: Int?): String? {
+    fun formatDurationShort(
+        durationSec: Int?,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): String? {
         if (durationSec == null || durationSec <= 0) return null
         val totalMinutes = ((durationSec + 59) / 60).coerceAtLeast(1)
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
-        return when {
-            hours <= 0 -> "约${totalMinutes}分钟"
-            minutes == 0 -> "约${hours}小时"
-            else -> "约${hours}小时${minutes}分钟"
+        return if (isChinese) {
+            when {
+                hours <= 0 -> "约${totalMinutes}分钟"
+                minutes == 0 -> "约${hours}小时"
+                else -> "约${hours}小时${minutes}分钟"
+            }
+        } else {
+            when {
+                hours <= 0 -> "~${totalMinutes}m"
+                minutes == 0 -> "~${hours}h"
+                else -> "~${hours}h ${minutes}m"
+            }
         }
     }
 
@@ -88,8 +122,12 @@ object AMapRouteSupport {
         }
     }
 
-    fun formatEtaSummary(durationSec: Int?, distanceMeters: Int?): String? {
-        val durationPart = formatDurationShort(durationSec)
+    fun formatEtaSummary(
+        durationSec: Int?,
+        distanceMeters: Int?,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): String? {
+        val durationPart = formatDurationShort(durationSec, isChinese)
         val distancePart = formatDistanceShort(distanceMeters)
         return when {
             durationPart != null && distancePart != null -> "$durationPart · $distancePart"
@@ -122,7 +160,8 @@ object AMapRouteSupport {
         report: AMapWeatherReport,
         targetTimeMillis: Long,
         timeZone: TimeZone = TimeZone.getDefault(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        isChinese: Boolean = AppLocaleManager.isChinese()
     ): MatchedWeatherForecast? {
         if (targetTimeMillis <= 0L || report.forecasts.isEmpty()) return null
         val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
@@ -134,9 +173,9 @@ object AMapRouteSupport {
         val todayDay = dayOrdinal(nowMillis, timeZone)
         val targetDay = dayOrdinal(targetTimeMillis, timeZone)
         val dayLabel = when (targetDay - todayDay) {
-            0 -> "今天"
-            1 -> "明天"
-            2 -> "后天"
+            0 -> if (isChinese) "今天" else "Today"
+            1 -> if (isChinese) "明天" else "Tomorrow"
+            2 -> if (isChinese) "后天" else "In 2d"
             else -> targetDate.substringAfter("-")
         }
         val targetHour = Calendar.getInstance(timeZone).apply { timeInMillis = targetTimeMillis }
@@ -169,10 +208,19 @@ object AMapRouteSupport {
     /**
      * 构建多地图应用及网页降级跳转目标列表（高德 -> 百度 -> 腾讯 -> geo URI -> 高德网页版）。
      */
-    fun buildMapNavigationTargets(data: AMapRouteData): List<MapNavigationTarget> {
+    fun buildMapNavigationTargets(
+        data: AMapRouteData,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): List<MapNavigationTarget> {
         val mode = data.resolvedTravelMode()
-        val encodedDest = urlEncode(data.endName.ifBlank { "目的地" })
-        val encodedStart = urlEncode(data.startName.ifBlank { "我的位置" })
+        val encodedDest = urlEncode(data.endName.ifBlank { if (isChinese) "目的地" else "Destination" })
+        val encodedStart = urlEncode(
+            if (isDefaultOriginLabel(data.startName)) {
+                if (isChinese) "我的位置" else "My Location"
+            } else {
+                data.startName
+            }
+        )
 
         val amapUri = buildString {
             append("androidamap://route/plan/?sourceApplication=LiteTask")
@@ -211,11 +259,11 @@ object AMapRouteSupport {
         val webUri = "https://uri.amap.com/navigation?${webOriginPart}to=${data.endLng},${data.endLat},$encodedDest&mode=${mode.webMode}&src=LiteTask&coordinate=gaode"
 
         return listOf(
-            MapNavigationTarget("com.autonavi.minimap", amapUri, "高德地图"),
-            MapNavigationTarget("com.baidu.BaiduMap", baiduUri, "百度地图"),
-            MapNavigationTarget("com.tencent.map", qqUri, "腾讯地图"),
-            MapNavigationTarget(null, geoUri, "系统地图"),
-            MapNavigationTarget(null, webUri, "网页导航")
+            MapNavigationTarget("com.autonavi.minimap", amapUri, if (isChinese) "高德地图" else "AMap"),
+            MapNavigationTarget("com.baidu.BaiduMap", baiduUri, if (isChinese) "百度地图" else "Baidu Map"),
+            MapNavigationTarget("com.tencent.map", qqUri, if (isChinese) "腾讯地图" else "Tencent Map"),
+            MapNavigationTarget(null, geoUri, if (isChinese) "系统地图" else "Maps App"),
+            MapNavigationTarget(null, webUri, if (isChinese) "网页导航" else "Web Navigation")
         )
     }
 

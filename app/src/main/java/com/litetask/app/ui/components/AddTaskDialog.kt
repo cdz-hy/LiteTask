@@ -40,6 +40,9 @@ import com.litetask.app.ui.util.ColorUtils
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import java.util.Calendar
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.Date
@@ -264,7 +267,7 @@ fun AddTaskDialog(
                                 onClick = { selectedCategoryId = category.id },
                                 label = { 
                                     Text(
-                                        category.name,
+                                        category.displayName(AppLocaleManager.isChinese(LocalContext.current)),
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                     ) 
                                 },
@@ -399,7 +402,7 @@ fun AddTaskDialog(
 
                     // 任务组件区域（始终展示，方便直接添加和查看路线/附件等扩展能力）
                     Text(
-                        text = "任务组件",
+                        text = if (AppLocaleManager.isChinese(LocalContext.current)) "任务组件" else "Components",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = extendedColors.textPrimary,
@@ -966,7 +969,7 @@ fun DateTimePickerCard(
 
 @Composable
 private fun formatDateForDialog(timestamp: Long): String {
-    val sdf = SimpleDateFormat(stringResource(R.string.full_date_format), Locale.getDefault())
+    val sdf = SimpleDateFormat(stringResource(R.string.full_date_format), AppLocaleManager.displayLocale(LocalContext.current))
     return sdf.format(Date(timestamp))
 }
 
@@ -1004,7 +1007,7 @@ fun DateTimePickerCardPreview() {
             DateTimePickerCard(
                 label = stringResource(R.string.start_date),
                 icon = Icons.Default.CalendarToday,
-                value = "2025年11月28日 周四",
+                value = "Thu, Nov 28, 2025",
                 onClick = {}
             )
             Spacer(modifier = Modifier.height(8.dp))

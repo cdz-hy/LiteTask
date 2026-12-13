@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 提醒显示策略管理器
@@ -81,9 +82,10 @@ object ReminderDisplayStrategy {
         // 场景1: 无通知权限 - 无法显示任何提醒
         if (!state.hasNotificationPermission) {
             Log.w(TAG, "No notification permission, cannot show reminder")
+            val isZh = AppLocaleManager.isChinese(context)
             return DisplayDecision(
                 method = DisplayMethod.NONE,
-                reason = "缺少通知权限",
+                reason = if (isZh) "缺少通知权限" else "Notification permission missing",
                 shouldWakeScreen = false,
                 shouldShowOnLockScreen = false
             )
@@ -92,9 +94,10 @@ object ReminderDisplayStrategy {
         // 场景2: 息屏状态 - 需要唤醒并全屏显示
         if (!state.isScreenOn) {
             Log.i(TAG, "Screen OFF → Use Notification + Activity (wake screen)")
+            val isZh = AppLocaleManager.isChinese(context)
             return DisplayDecision(
                 method = DisplayMethod.NOTIFICATION_AND_ACTIVITY,
-                reason = "息屏状态，需要唤醒屏幕并全屏显示",
+                reason = if (isZh) "息屏状态，需要唤醒屏幕并全屏显示" else "Screen off, wake screen and show full-screen",
                 shouldWakeScreen = true,
                 shouldShowOnLockScreen = state.isLocked
             )
@@ -103,9 +106,10 @@ object ReminderDisplayStrategy {
         // 场景3: 锁屏状态（屏幕亮着）- 在锁屏上显示
         if (state.isLocked) {
             Log.i(TAG, "Screen ON + LOCKED → Use Notification + Activity (on lock screen)")
+            val isZh = AppLocaleManager.isChinese(context)
             return DisplayDecision(
                 method = DisplayMethod.NOTIFICATION_AND_ACTIVITY,
-                reason = "锁屏状态，在锁屏界面上显示",
+                reason = if (isZh) "锁屏状态，在锁屏界面上显示" else "Device locked, show on lock screen",
                 shouldWakeScreen = false,
                 shouldShowOnLockScreen = true
             )
@@ -113,9 +117,10 @@ object ReminderDisplayStrategy {
         
         // 场景4: 正常使用（屏幕亮 + 未锁屏）- 也使用全屏 Activity
         Log.i(TAG, "Screen ON + UNLOCKED → Use Notification + Activity (full screen)")
+        val isZh = AppLocaleManager.isChinese(context)
         return DisplayDecision(
             method = DisplayMethod.NOTIFICATION_AND_ACTIVITY,
-            reason = "亮屏未锁状态，全屏显示提醒",
+            reason = if (isZh) "亮屏未锁状态，全屏显示提醒" else "Screen unlocked, show full-screen reminder",
             shouldWakeScreen = false,
             shouldShowOnLockScreen = false
         )
@@ -172,8 +177,10 @@ object ReminderDisplayStrategy {
     fun getMissingPermissionsMessage(context: Context): String? {
         val state = getDeviceState(context)
         
+        val isZh = AppLocaleManager.isChinese(context)
         return when {
-            !state.hasNotificationPermission -> "需要通知权限才能显示提醒"
+            !state.hasNotificationPermission ->
+                if (isZh) "需要通知权限才能显示提醒" else "Notification permission is required to show reminders"
             else -> null
         }
     }

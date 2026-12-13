@@ -21,7 +21,10 @@ import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskComponent
 import com.litetask.app.data.model.TaskComponentEntity
 import com.litetask.app.data.model.TaskDetailComposite
+import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.data.model.UserProfileHistoryEntity
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -165,10 +168,15 @@ class UserProfileAnalyzer @Inject constructor(
         isBackgroundAuto: Boolean,
         previousSnapshot: UserProfileHistoryEntity?
     ) {
+        val isZh = AppLocaleManager.isChinese()
         _liveState.value = ProfileAnalysisLiveState(
             isAnalyzing = true,
             isBackgroundAuto = isBackgroundAuto,
-            agentStatus = if (isBackgroundAuto) "正在后台自动更新个人画像..." else "正在准备画像分析数据...",
+            agentStatus = if (isBackgroundAuto) {
+                if (isZh) "正在后台自动更新个人画像..." else "Updating user profile in background..."
+            } else {
+                if (isZh) "正在准备画像分析数据..." else "Preparing user profile analysis..."
+            },
             agentLogs = emptyList(),
             previousProfile = previousSnapshot,
             completedResult = null,
@@ -178,6 +186,7 @@ class UserProfileAnalyzer @Inject constructor(
         activeAnalysisJob = analyzerScope.launch {
             try {
                 val result = analyzeUserProfile { step ->
+                    val zhNow = AppLocaleManager.isChinese()
                     when (step) {
                         is AnalysisStep.Thinking -> {
                             _liveState.update { it.copy(agentStatus = step.message) }
@@ -191,38 +200,47 @@ class UserProfileAnalyzer @Inject constructor(
                             appendLiveLog("✓ ${step.summary}")
                         }
                         is AnalysisStep.Reasoning -> {
-                            _liveState.update { it.copy(agentStatus = "正在综合推理个人画像...") }
+                            _liveState.update {
+                                it.copy(agentStatus = if (zhNow) "正在综合推理个人画像..." else "Synthesizing user profile...")
+                            }
                             appendLiveLog(step.content)
                         }
                         is AnalysisStep.Complete -> {
-                            _liveState.update { it.copy(agentStatus = "画像分析完成") }
-                            appendLiveLog("✓ 画像分析完成，已同步最新结果")
+                            _liveState.update {
+                                it.copy(agentStatus = if (zhNow) "画像分析完成" else "Profile analysis complete")
+                            }
+                            appendLiveLog(
+                                if (zhNow) "✓ 画像分析完成，已同步最新结果" else "✓ Profile analysis complete and saved"
+                            )
                         }
                         is AnalysisStep.Error -> {
-                            _liveState.update { it.copy(agentStatus = "分析中断") }
+                            _liveState.update {
+                                it.copy(agentStatus = if (zhNow) "分析中断" else "Analysis interrupted")
+                            }
                             appendLiveLog("× ${step.message}")
                         }
                     }
                 }
 
+                val zhDone = AppLocaleManager.isChinese()
                 result.fold(
                     onSuccess = { profile ->
                         userProfileDao.insert(profile)
                         _liveState.update {
                             it.copy(
                                 isAnalyzing = false,
-                                agentStatus = "画像分析完成",
+                                agentStatus = if (zhDone) "画像分析完成" else "Profile analysis complete",
                                 completedResult = profile,
                                 analysisError = null
                             )
                         }
                     },
                     onFailure = { err ->
-                        val errMsg = err.message ?: "AI分析失败"
+                        val errMsg = err.message ?: if (zhDone) "AI分析失败" else "AI analysis failed"
                         _liveState.update {
                             it.copy(
                                 isAnalyzing = false,
-                                agentStatus = "分析失败",
+                                agentStatus = if (zhDone) "分析失败" else "Analysis failed",
                                 analysisError = errMsg
                             )
                         }
@@ -241,11 +259,12 @@ class UserProfileAnalyzer @Inject constructor(
                 }
                 throw e
             } catch (e: Exception) {
+                val zhErr = AppLocaleManager.isChinese()
                 _liveState.update {
                     it.copy(
                         isAnalyzing = false,
-                        agentStatus = "分析失败",
-                        analysisError = e.message ?: "AI分析失败"
+                        agentStatus = if (zhErr) "分析失败" else "Analysis failed",
+                        analysisError = e.message ?: if (zhErr) "AI分析失败" else "AI analysis failed"
                     )
                 }
             }
@@ -284,7 +303,8 @@ class UserProfileAnalyzer @Inject constructor(
             return nowMillis - latestProfileCreatedAt >= WEEKLY_REFRESH_INTERVAL_MS
         }
         private val TRAVEL_KEYWORDS = listOf(
-            "去", "出差", "出行", "导航", "路线", "打车", "地铁", "公交", "高铁", "火车", "航班", "机场", "骑行", "自驾", "步行"
+            "去", "出差", "出行", "导航", "路线", "打车", "地铁", "公交", "高铁", "火车", "航班", "机场", "骑行", "自驾", "步行",
+            "travel", "trip", "flight", "train", "airport", "station", "commute", "subway", "metro", "transit", "taxi", "uber", "drive", "walk", "cycle", "bike", "navigate", "route"
         )
 
         /**
@@ -295,29 +315,36 @@ class UserProfileAnalyzer @Inject constructor(
             histories: List<com.litetask.app.data.model.AIHistory>,
             limit: Int
         ): String {
-            if (histories.isEmpty() || limit <= 0) return "无AI交互记录。"
+            val isZh = AppLocaleManager.isChinese()
+            if (histories.isEmpty() || limit <= 0) {
+                return if (isZh) "无AI交互记录。" else "No AI interaction logs."
+            }
             val sorted = histories.sortedByDescending { it.timestamp }
             val candidates = sorted.filter { it.isSuccess }.ifEmpty { sorted }.take(limit)
             val samples = candidates.joinToString("\n") { item ->
                 val sourceLabel = when (item.sourceType) {
-                    com.litetask.app.data.model.AIHistorySource.VOICE -> "语音"
-                    com.litetask.app.data.model.AIHistorySource.TEXT -> "文字"
-                    com.litetask.app.data.model.AIHistorySource.SUBTASK -> "子任务拆解"
+                    com.litetask.app.data.model.AIHistorySource.VOICE -> if (isZh) "语音" else "Voice"
+                    com.litetask.app.data.model.AIHistorySource.TEXT -> if (isZh) "文字" else "Text"
+                    com.litetask.app.data.model.AIHistorySource.SUBTASK -> if (isZh) "子任务拆解" else "Subtasks"
                 }
                 val targetPrefix = item.targetTitle?.trim()?.takeIf { it.isNotEmpty() }
-                    ?.let { "目标「${it.take(24)}」 " } ?: ""
+                    ?.let { if (isZh) "目标「${it.take(24)}」 " else "Target '${it.take(24)}' " } ?: ""
                 val cleanedContent = item.content.trim().take(50)
                 val body = when {
-                    cleanedContent.isNotEmpty() && item.imageCount > 0 -> "$cleanedContent (含${item.imageCount}张图)"
+                    cleanedContent.isNotEmpty() && item.imageCount > 0 ->
+                        if (isZh) "$cleanedContent (含${item.imageCount}张图)" else "$cleanedContent (${item.imageCount} imgs)"
                     cleanedContent.isNotEmpty() -> cleanedContent
-                    item.imageCount > 0 -> "[纯图片识别(${item.imageCount}张)]"
-                    item.targetTitle?.isNotBlank() == true -> "[一键自动拆解]"
-                    else -> "[空内容]"
+                    item.imageCount > 0 ->
+                        if (isZh) "[纯图片识别(${item.imageCount}张)]" else "[Images only (${item.imageCount})]"
+                    item.targetTitle?.isNotBlank() == true -> if (isZh) "[一键自动拆解]" else "[Auto subtask breakdown]"
+                    else -> if (isZh) "[空内容]" else "[Empty]"
                 }
-                val statusSuffix = if (!item.isSuccess) " [未成功]" else ""
+                val statusSuffix = if (!item.isSuccess) {
+                    if (isZh) " [未成功]" else " [Failed]"
+                } else ""
                 "- [$sourceLabel] $targetPrefix$body$statusSuffix"
             }
-            return "用户最近的AI交互记录:\n$samples"
+            return if (isZh) "用户最近的AI交互记录:\n$samples" else "Recent AI interaction logs:\n$samples"
         }
 
         internal fun computeObjectiveStats(
@@ -326,6 +353,7 @@ class UserProfileAnalyzer @Inject constructor(
             allAiHistories: List<com.litetask.app.data.model.AIHistory>,
             now: Long = System.currentTimeMillis()
         ): ObjectiveStats {
+            val isZh = AppLocaleManager.isChinese()
             val cutoff30d = now - 30L * 24 * 60 * 60 * 1000
             val completed = allTasks.count { it.isDone }
             val recentPool = allTasks.filter {
@@ -342,15 +370,16 @@ class UserProfileAnalyzer @Inject constructor(
             val focusPool = allTasks.filter { it.createdAt >= cutoff30d }.ifEmpty { allTasks }
             val categoryCounts = focusPool.groupBy { it.categoryId }.mapValues { it.value.size }
             val topCategoryId = categoryCounts.maxByOrNull { it.value }?.key
-            val categoryFocus = categories.find { it.id == topCategoryId }?.name ?: "无明显重心"
+            val categoryFocus = categories.find { it.id == topCategoryId }?.displayName(isZh)
+                ?: if (isZh) "无明显重心" else "Balanced / None"
 
             val voiceCount = allAiHistories.count { it.sourceType == com.litetask.app.data.model.AIHistorySource.VOICE }
             val textCount = allAiHistories.count { it.sourceType == com.litetask.app.data.model.AIHistorySource.TEXT }
             val inputPreference = when {
-                voiceCount == 0 && textCount == 0 -> "无 AI 记录（手动为主）"
-                voiceCount > textCount -> "语音"
-                textCount > voiceCount -> "文字"
-                else -> "语音与文字均衡"
+                voiceCount == 0 && textCount == 0 -> if (isZh) "无 AI 记录（手动为主）" else "Manual (No AI logs)"
+                voiceCount > textCount -> if (isZh) "语音" else "Voice"
+                textCount > voiceCount -> if (isZh) "文字" else "Text"
+                else -> if (isZh) "语音与文字均衡" else "Balanced (Voice & Text)"
             }
             return ObjectiveStats(
                 completionRate = completionRate,
@@ -362,41 +391,69 @@ class UserProfileAnalyzer @Inject constructor(
         }
 
         internal fun summarizeRoutePreferences(routeEntities: List<TaskComponentEntity>): String {
+            val isZh = AppLocaleManager.isChinese()
             val routes = routeEntities
                 .filter { it.type == ComponentType.AMAP_ROUTE }
                 .mapNotNull { it.toTaskComponent() as? TaskComponent.AMapComponent }
-            if (routes.isEmpty()) return "用户暂未使用路线规划功能。"
+            if (routes.isEmpty()) {
+                return if (isZh) "用户暂未使用路线规划功能。" else "User has not used route planning yet."
+            }
 
             val modeCounts = routes.groupingBy { it.data.resolvedTravelMode() }.eachCount()
             val strategyCounts = routes.groupingBy { it.data.strategy }.eachCount()
+            val sep = if (isZh) "、" else ", "
             val topDestinations = routes
                 .mapNotNull { it.data.endName.trim().takeIf { name -> name.isNotEmpty() } }
                 .groupingBy { it }
                 .eachCount()
                 .entries.sortedByDescending { it.value }
                 .take(3)
-                .joinToString("、") { "${it.key}(${it.value}次)" }
+                .joinToString(sep) {
+                    if (isZh) "${it.key}(${it.value}次)" else "${it.key} (${it.value}x)"
+                }
             val etaMins = routes.mapNotNull { it.data.estimatedDurationSec?.takeIf { sec -> sec > 0 }?.div(60) }
 
             return buildString {
-                appendLine("高德路线与出行统计 (共${routes.size}条):")
-                appendLine(
-                    "- 出行方式偏好: " + modeCounts.entries.sortedByDescending { it.value }
-                        .joinToString(", ") { "${it.key.label} ${it.value}次" }
-                )
-                append(
-                    "- 驾车路径策略: " + strategyCounts.entries.sortedByDescending { it.value }
-                        .joinToString(", ") { (strategy, count) ->
-                            "${AMapRouteSupport.DrivingStrategy.fromCode(strategy).label} ${count}次"
-                        }
-                )
-                if (topDestinations.isNotEmpty()) {
-                    appendLine()
-                    append("- 常去目的地: $topDestinations")
-                }
-                if (etaMins.isNotEmpty()) {
-                    appendLine()
-                    append("- 预估平均单程耗时: ${etaMins.average().toInt()}分钟")
+                if (isZh) {
+                    appendLine("高德路线与出行统计 (共${routes.size}条):")
+                    appendLine(
+                        "- 出行方式偏好: " + modeCounts.entries.sortedByDescending { it.value }
+                            .joinToString(", ") { "${it.key.label} ${it.value}次" }
+                    )
+                    append(
+                        "- 驾车路径策略: " + strategyCounts.entries.sortedByDescending { it.value }
+                            .joinToString(", ") { (strategy, count) ->
+                                "${AMapRouteSupport.DrivingStrategy.fromCode(strategy).label} ${count}次"
+                            }
+                    )
+                    if (topDestinations.isNotEmpty()) {
+                        appendLine()
+                        append("- 常去目的地: $topDestinations")
+                    }
+                    if (etaMins.isNotEmpty()) {
+                        appendLine()
+                        append("- 预估平均单程耗时: ${etaMins.average().toInt()}分钟")
+                    }
+                } else {
+                    appendLine("Route & Travel Stats (${routes.size} routes):")
+                    appendLine(
+                        "- Travel Mode Preference: " + modeCounts.entries.sortedByDescending { it.value }
+                            .joinToString(", ") { "${it.key.label} (${it.value}x)" }
+                    )
+                    append(
+                        "- Driving Strategy: " + strategyCounts.entries.sortedByDescending { it.value }
+                            .joinToString(", ") { (strategy, count) ->
+                                "${AMapRouteSupport.DrivingStrategy.fromCode(strategy).label} (${count}x)"
+                            }
+                    )
+                    if (topDestinations.isNotEmpty()) {
+                        appendLine()
+                        append("- Frequent Destinations: $topDestinations")
+                    }
+                    if (etaMins.isNotEmpty()) {
+                        appendLine()
+                        append("- Avg Estimated One-way ETA: ${etaMins.average().toInt()}m")
+                    }
                 }
             }.trim()
         }
@@ -404,9 +461,11 @@ class UserProfileAnalyzer @Inject constructor(
         internal fun summarizeComponentHabits(
             composites: List<TaskDetailComposite>
         ): String {
+            val isZh = AppLocaleManager.isChinese()
             val allComps = composites.flatMap { comp -> comp.components.map { it.toTaskComponent() } }
             if (allComps.isEmpty()) {
-                return "用户暂未使用链接、凭证、附件、周期或语音等扩展组件。"
+                return if (isZh) "用户暂未使用链接、凭证、附件、周期或语音等扩展组件。"
+                else "User has not used links, passes, attachments, recurrences, or voice notes yet."
             }
 
             val routes = allComps.filterIsInstance<TaskComponent.AMapComponent>()
@@ -416,62 +475,88 @@ class UserProfileAnalyzer @Inject constructor(
             val recurrences = allComps.filterIsInstance<TaskComponent.RecurrenceComponent>()
             val voices = allComps.filterIsInstance<TaskComponent.VoiceNoteComponent>()
 
+            val sep = if (isZh) "、" else ", "
+            val unitSuffix = if (isZh) "个" else ""
             return buildString {
-                appendLine("任务扩展组件分布 (来自${composites.size}个任务):")
+                appendLine(
+                    if (isZh) "任务扩展组件分布 (来自${composites.size}个任务):"
+                    else "Task Component Usage (from ${composites.size} tasks):"
+                )
                 if (recurrences.isNotEmpty()) {
                     val freqSummary = recurrences
                         .groupingBy { RecurrenceEngine.RecurrenceFreq.fromCode(it.data.freq).label }
                         .eachCount()
                         .entries.sortedByDescending { it.value }
-                        .joinToString(", ") { "${it.key}${it.value}个" }
-                    appendLine("- 周期重复规律: ${recurrences.size}个 ($freqSummary)")
+                        .joinToString(", ") { "${it.key} ${it.value}$unitSuffix" }
+                    appendLine(
+                        if (isZh) "- 周期重复规律: ${recurrences.size}个 ($freqSummary)"
+                        else "- Recurrence Rules: ${recurrences.size} ($freqSummary)"
+                    )
                 }
                 if (links.isNotEmpty()) {
                     val catSummary = links
                         .groupingBy { LinkAndPassSupport.LinkCategory.fromCode(it.data.linkCategory).label }
                         .eachCount()
                         .entries.sortedByDescending { it.value }
-                        .joinToString(", ") { "${it.key}${it.value}个" }
+                        .joinToString(", ") { "${it.key} ${it.value}$unitSuffix" }
                     val topBrands = links
                         .map { LinkAndPassSupport.resolveBrandMeta(it.data.url, it.data.linkCategory).brandName }
-                        .filter { it.isNotBlank() && it != "网页" }
+                        .filter { it.isNotBlank() && it != "网页" && !it.equals("Web", ignoreCase = true) }
                         .groupingBy { it }
                         .eachCount()
                         .entries.sortedByDescending { it.value }
                         .take(4)
-                        .joinToString("、") { it.key }
-                    val brandNote = if (topBrands.isNotEmpty()) "，高频来源:$topBrands" else ""
-                    appendLine("- 书签/链接: ${links.size}个 ($catSummary$brandNote)")
+                        .joinToString(sep) { it.key }
+                    val brandNote = if (topBrands.isNotEmpty()) {
+                        if (isZh) "，高频来源:$topBrands" else ", top domains: $topBrands"
+                    } else ""
+                    appendLine(
+                        if (isZh) "- 书签/链接: ${links.size}个 ($catSummary$brandNote)"
+                        else "- Bookmarks/Links: ${links.size} ($catSummary$brandNote)"
+                    )
                 }
                 if (passes.isNotEmpty()) {
                     val passSummary = passes
                         .groupingBy { LinkAndPassSupport.AccessPassType.fromCode(it.data.passType).label }
                         .eachCount()
                         .entries.sortedByDescending { it.value }
-                        .joinToString(", ") { "${it.key}${it.value}个" }
-                    appendLine("- 凭证/号牌: ${passes.size}个 ($passSummary)")
+                        .joinToString(", ") { "${it.key} ${it.value}$unitSuffix" }
+                    appendLine(
+                        if (isZh) "- 凭证/号牌: ${passes.size}个 ($passSummary)"
+                        else "- Passes/Codes: ${passes.size} ($passSummary)"
+                    )
                 }
                 if (files.isNotEmpty()) {
                     val pdfCount = files.count { it.data.mimeType.contains("pdf", true) || it.data.fileName.endsWith(".pdf", true) }
                     val imgCount = files.count { it.data.mimeType.startsWith("image/", true) }
                     val extra = listOfNotNull(
-                        pdfCount.takeIf { it > 0 }?.let { "PDF ${it}份" },
-                        imgCount.takeIf { it > 0 }?.let { "图片 ${it}份" }
-                    ).joinToString("，")
+                        pdfCount.takeIf { it > 0 }?.let { if (isZh) "PDF ${it}份" else "$it PDFs" },
+                        imgCount.takeIf { it > 0 }?.let { if (isZh) "图片 ${it}份" else "$it Images" }
+                    ).joinToString(if (isZh) "，" else ", ")
                     val extraNote = if (extra.isNotEmpty()) " ($extra)" else ""
-                    appendLine("- 文件附件: ${files.size}份$extraNote")
+                    appendLine(
+                        if (isZh) "- 文件附件: ${files.size}份$extraNote"
+                        else "- File Attachments: ${files.size}$extraNote"
+                    )
                 }
                 if (voices.isNotEmpty()) {
                     val totalMins = voices.sumOf { it.data.durationMs } / 60_000L
                     val transcribedCount = voices.count { !it.data.transcript.isNullOrBlank() }
-                    appendLine("- 语音备忘录: ${voices.size}条 (累计约${totalMins}分钟，已转文字${transcribedCount}条)")
+                    appendLine(
+                        if (isZh) "- 语音备忘录: ${voices.size}条 (累计约${totalMins}分钟，已转文字${transcribedCount}条)"
+                        else "- Voice Notes: ${voices.size} (~${totalMins}m total, $transcribedCount transcribed)"
+                    )
                 }
                 if (routes.isNotEmpty()) {
+                    val countUnit = if (isZh) "次" else "x"
                     val modeText = routes.groupingBy { it.data.resolvedTravelMode().label }
                         .eachCount()
                         .entries.sortedByDescending { it.value }
-                        .joinToString(", ") { "${it.key}${it.value}次" }
-                    appendLine("- 路线目的地: ${routes.size}条 ($modeText)")
+                        .joinToString(", ") { "${it.key} ${it.value}$countUnit" }
+                    appendLine(
+                        if (isZh) "- 路线目的地: ${routes.size}条 ($modeText)"
+                        else "- Travel Routes: ${routes.size} ($modeText)"
+                    )
                 }
             }.trim()
         }
@@ -482,6 +567,7 @@ class UserProfileAnalyzer @Inject constructor(
             now: Long = System.currentTimeMillis(),
             zoneId: ZoneId = ZoneId.systemDefault()
         ): String {
+            val isZh = AppLocaleManager.isChinese()
             val cutoff30d = now - WINDOW_30D_MS
             val recentTasks = allTasks.filter {
                 it.createdAt >= cutoff30d || (it.completedAt ?: 0L) >= cutoff30d
@@ -489,12 +575,14 @@ class UserProfileAnalyzer @Inject constructor(
             val recentOrFallback = recentTasks.ifEmpty { allTasks }
 
             fun peakHoursText(times: List<Long>): String {
-                if (times.isEmpty()) return "暂无数据"
+                if (times.isEmpty()) return if (isZh) "暂无数据" else "No data"
                 val counts = times.groupingBy {
                     java.time.Instant.ofEpochMilli(it).atZone(zoneId).hour
                 }.eachCount()
                 return counts.entries.sortedByDescending { it.value }.take(3)
-                    .joinToString(", ") { "${it.key}时(${it.value}次)" }
+                    .joinToString(", ") {
+                        if (isZh) "${it.key}时(${it.value}次)" else "${it.key}:00 (${it.value}x)"
+                    }
             }
 
             val completedRecent = recentOrFallback.filter { it.isDone && it.completedAt != null }
@@ -513,14 +601,25 @@ class UserProfileAnalyzer @Inject constructor(
             )
 
             return buildString {
-                appendLine("近30天作息与精力分布（近30天活跃/新建 ${recentTasks.size} 条任务）:")
-                appendLine("- 创建任务高峰: ${peakHoursText(recentOrFallback.map { it.createdAt })}")
-                appendLine("- 完成任务高峰: ${peakHoursText(completedRecent.mapNotNull { it.completedAt })}")
-                if (completedRecent.isNotEmpty()) {
-                    val weekendPct = (weekendCompleted * 100) / completedRecent.size
-                    appendLine("- 工作日/周末完成占比: 工作日 ${100 - weekendPct}% vs 周末 ${weekendPct}%")
+                if (isZh) {
+                    appendLine("近30天作息与精力分布（近30天活跃/新建 ${recentTasks.size} 条任务）:")
+                    appendLine("- 创建任务高峰: ${peakHoursText(recentOrFallback.map { it.createdAt })}")
+                    appendLine("- 完成任务高峰: ${peakHoursText(completedRecent.mapNotNull { it.completedAt })}")
+                    if (completedRecent.isNotEmpty()) {
+                        val weekendPct = (weekendCompleted * 100) / completedRecent.size
+                        appendLine("- 工作日/周末完成占比: 工作日 ${100 - weekendPct}% vs 周末 ${weekendPct}%")
+                    }
+                    appendLine("- 有效专注(>=1分钟) ${validSessions.size} 次")
+                } else {
+                    appendLine("30-Day Activity & Energy Pattern (${recentTasks.size} active/created tasks in 30d):")
+                    appendLine("- Peak Creation Hours: ${peakHoursText(recentOrFallback.map { it.createdAt })}")
+                    appendLine("- Peak Completion Hours: ${peakHoursText(completedRecent.mapNotNull { it.completedAt })}")
+                    if (completedRecent.isNotEmpty()) {
+                        val weekendPct = (weekendCompleted * 100) / completedRecent.size
+                        appendLine("- Weekday vs Weekend Completions: Weekdays ${100 - weekendPct}% vs Weekend ${weekendPct}%")
+                    }
+                    appendLine("- Valid Focus Sessions (>=1m): ${validSessions.size}")
                 }
-                appendLine("- 有效专注(>=1分钟) ${validSessions.size} 次")
                 append("- ${energyPattern.toPromptSummary().replace("\n", " | ")}")
             }.trim()
         }
@@ -533,17 +632,20 @@ class UserProfileAnalyzer @Inject constructor(
             categoryFocus: String,
             createdAt: Long = System.currentTimeMillis()
         ): Result<UserProfileHistoryEntity> {
+            val isZh = AppLocaleManager.isChinese()
             return try {
                 val cleaned = stripMarkdownFences(analysisResult)
                 val jsonStart = cleaned.indexOf("{")
                 val jsonEnd = cleaned.lastIndexOf("}") + 1
                 if (jsonStart == -1 || jsonEnd <= jsonStart) {
-                    throw IllegalArgumentException("AI返回结果格式错误，未找到有效JSON")
+                    throw IllegalArgumentException(
+                        if (isZh) "AI返回结果格式错误，未找到有效JSON" else "Invalid AI output format: no JSON object found"
+                    )
                 }
                 val jsonStr = cleaned.substring(jsonStart, jsonEnd)
                 val root = JsonParser.parseString(jsonStr)
                 if (!root.isJsonObject) {
-                    throw IllegalArgumentException("JSON根节点必须是对象")
+                    throw IllegalArgumentException(if (isZh) "JSON根节点必须是对象" else "JSON root must be an object")
                 }
                 val json = root.asJsonObject
 
@@ -554,20 +656,21 @@ class UserProfileAnalyzer @Inject constructor(
                     delayedRate = delayedRate,
                     inputPreference = inputPreference,
                     categoryFocus = categoryFocus,
-                    identity = json.optCleanString(listOf("identity"), "待进一步观察"),
-                    industry = json.optCleanString(listOf("industry"), "未知领域"),
-                    travelPreference = json.optCleanString(listOf("travelPreference", "travel_preference"), "暂无明显偏好"),
+                    identity = json.optCleanString(listOf("identity"), if (isZh) "待进一步观察" else "Pending Observation"),
+                    industry = json.optCleanString(listOf("industry"), if (isZh) "未知领域" else "Unknown"),
+                    travelPreference = json.optCleanString(listOf("travelPreference", "travel_preference"), if (isZh) "暂无明显偏好" else "No strong preference"),
                     delayIndex = json.optIntInRange(listOf("delayIndex", "delay_index"), 3, 1, 5),
                     planAbility = json.optIntInRange(listOf("planAbility", "plan_ability"), 3, 1, 5),
                     stressLevel = json.optIntInRange(listOf("stressLevel", "stress_level"), 3, 1, 5),
-                    executionRhythm = json.optCleanString(listOf("executionRhythm", "execution_rhythm"), "稳步推进"),
-                    aiTone = json.optCleanString(listOf("aiTone", "ai_tone"), "温和鼓励"),
-                    personality = json.optCleanString(listOf("personality"), "持续积累数据中的实干探索者"),
+                    executionRhythm = json.optCleanString(listOf("executionRhythm", "execution_rhythm"), if (isZh) "稳步推进" else "Steady pace"),
+                    aiTone = json.optCleanString(listOf("aiTone", "ai_tone"), if (isZh) "温和鼓励" else "Warm & encouraging"),
+                    personality = json.optCleanString(listOf("personality"), if (isZh) "持续积累数据中的实干探索者" else "Pragmatic explorer building habits"),
                     source = UserProfileHistoryEntity.SOURCE_AI
                 )
                 Result.success(profile)
             } catch (e: Exception) {
-                Result.failure(Exception("解析失败: ${e.message}"))
+                val prefix = if (isZh) "解析失败" else "Parse failed"
+                Result.failure(Exception("$prefix: ${e.message}"))
             }
         }
 
@@ -613,8 +716,9 @@ class UserProfileAnalyzer @Inject constructor(
         val modelId = preferenceManager.getAiModel()
         val provider = aiProviderFactory.getProvider(providerId)
 
+        val isZh = AppLocaleManager.isChinese()
         return try {
-            onStep(AnalysisStep.Thinking("正在汇集任务与行为概览..."))
+            onStep(AnalysisStep.Thinking(if (isZh) "正在汇集任务与行为概览..." else "Gathering task and behavior summary..."))
 
             val now = System.currentTimeMillis()
             val allComposites = taskDao.getAllTaskDetailsSync()
@@ -636,9 +740,10 @@ class UserProfileAnalyzer @Inject constructor(
             val focusSummaryText = if (validFocusSessions.isNotEmpty()) {
                 val totalMin = validFocusSessions.sumOf { it.actualSeconds } / 60L
                 val pomodoroCount = validFocusSessions.count { it.mode == "POMODORO" }
-                "${validFocusSessions.size}次（共${totalMin}分钟，其中番茄钟${pomodoroCount}次）"
+                if (isZh) "${validFocusSessions.size}次（共${totalMin}分钟，其中番茄钟${pomodoroCount}次）"
+                else "${validFocusSessions.size} sessions (${totalMin}m total, $pomodoroCount Pomodoros)"
             } else {
-                "暂无有效专注计时记录"
+                if (isZh) "暂无有效专注计时记录" else "No focus timer sessions yet"
             }
 
             // 判断是否存在位置/出行/扩展组件语境，以按需开放工具
@@ -648,32 +753,50 @@ class UserProfileAnalyzer @Inject constructor(
                 .joinToString(" ") { "${it.title} ${it.description.orEmpty()}" }
             val hasTravelContext = savedLocations.isNotEmpty() ||
                 savedRoutes.isNotEmpty() ||
-                TRAVEL_KEYWORDS.any { recentTaskTexts.contains(it) }
+                TRAVEL_KEYWORDS.any { recentTaskTexts.contains(it, ignoreCase = true) }
             val hasComponentData = allComposites.any { it.components.isNotEmpty() }
 
             val sampleGuardNote = if (allTasks.size < 5 || stats.recentTaskCount < 3) {
-                "【低样本提示】当前总任务数 ${allTasks.size} 条、近30天样本 ${stats.recentTaskCount} 条，行为依据较少：各项 1-5 分指标应保守取中性分（2-3 分），避免极端推断，并在性格描述中如实注明“初期数据有限”。"
+                if (isZh) {
+                    "【低样本提示】当前总任务数 ${allTasks.size} 条、近30天样本 ${stats.recentTaskCount} 条，行为依据较少：各项 1-5 分指标应保守取中性分（2-3 分），避免极端推断，并在性格描述中如实注明“初期数据有限”。"
+                } else {
+                    "[Low Sample Warning] Total tasks: ${allTasks.size}, 30d samples: ${stats.recentTaskCount}. Keep 1-5 scores conservative (2-3) and note 'limited early data' in personality."
+                }
             } else {
-                "总任务数 ${allTasks.size} 条，近30天有效样本 ${stats.recentTaskCount} 条。"
+                if (isZh) "总任务数 ${allTasks.size} 条，近30天有效样本 ${stats.recentTaskCount} 条。"
+                else "${allTasks.size} total tasks, ${stats.recentTaskCount} active samples in last 30d."
             }
 
             // 获取上一次画像作为基准
             val previousProfile = userProfileDao.getLatestUserProfile()
             val previousContext = if (previousProfile != null) {
-                """
-                上一期画像快照（作为演进基准）：
-                - 身份: ${previousProfile.identity}
-                - 行业: ${previousProfile.industry}
-                - 性格: ${previousProfile.personality}
-                - 拖延指数: ${previousProfile.delayIndex}/5（1最自律，5最拖延）
-                - 规划能力: ${previousProfile.planAbility}/5（1较弱，5极强）
-                - 当前压力指数: ${previousProfile.stressLevel}/5（1轻松，5压力极大）
-                """.trimIndent()
+                if (isZh) {
+                    """
+                    上一期画像快照（作为演进基准）：
+                    - 身份: ${previousProfile.identity}
+                    - 行业: ${previousProfile.industry}
+                    - 性格: ${previousProfile.personality}
+                    - 拖延指数: ${previousProfile.delayIndex}/5（1最自律，5最拖延）
+                    - 规划能力: ${previousProfile.planAbility}/5（1较弱，5极强）
+                    - 当前压力指数: ${previousProfile.stressLevel}/5（1轻松，5压力极大）
+                    """.trimIndent()
+                } else {
+                    """
+                    Previous Profile Snapshot (baseline):
+                    - Role: ${previousProfile.identity}
+                    - Industry: ${previousProfile.industry}
+                    - Traits: ${previousProfile.personality}
+                    - Delay Index: ${previousProfile.delayIndex}/5 (1 disciplined ~ 5 heavy procrastinator)
+                    - Planning Ability: ${previousProfile.planAbility}/5 (1 weak ~ 5 strong)
+                    - Stress Level: ${previousProfile.stressLevel}/5 (1 relaxed ~ 5 extreme)
+                    """.trimIndent()
+                }
             } else {
-                "这是首次分析，无历史画像基准。"
+                if (isZh) "这是首次分析，无历史画像基准。" else "Initial profile analysis (no baseline snapshot)."
             }
 
-            val systemPrompt = """
+            val systemPrompt = if (isZh) {
+                """
 你是一个专业的用户画像推演 Agent 系统。你可以并发调用内置工具实时探索用户的任务文本、扩展组件（链接/凭证/周期/路线/附件/语音）、专注节律、时间分布与交互记录。
 请结合工具获取到的客观数据，对用户进行深度心理与行为模式推理。
 
@@ -718,11 +841,58 @@ $previousContext
   "aiTone": "最适合当前状态的AI语气设定（如：温柔鼓励、幽默陪伴、极简干练）",
   "personality": "综合性格特征描述（一句话，精准生动）"
 }
-            """.trimIndent()
+                """.trimIndent()
+            } else {
+                """
+You are a User Profile Analysis Agent. You can call built-in tools in parallel to inspect the user's tasks, extended components (links, passes, recurrence, routes, files, voice notes), focus sessions, timing distribution, and AI history.
+Ground every inference in objective tool data.
+
+# Known Objective Metrics
+- Sample Size: $sampleGuardNote
+- Overall Completion Rate: ${(completionRate * 100).toInt()}%
+- 30d Delay/Overdue Rate: ${(delayedRate * 100).toInt()}%
+- Primary Focus Category: $categoryFocus
+- Input Preference: $inputPreference
+- 30d Focus Sessions: $focusSummaryText
+
+$previousContext
+
+# Analysis Dimensions
+1. **Gather Data**: Start by calling `get_recent_tasks`, `get_task_timing_stats`, `get_time_activity_pattern`${if (hasComponentData) ", `get_component_usage`" else ""} concurrently; query other tools as needed.
+2. **Role & Industry**: Infer role and industry from task phrasing, domains in links, and pass types. Stay conservative if evidence is thin.
+3. **Travel & Execution**: Infer `travelPreference` from route modes/locations ("No strong preference" if none), and `executionRhythm` (e.g. "Early Planner", "Steady Pace", "Night Owl Sprint", "Last-Minute").
+4. **Ratings (1-5)**:
+   - `planAbility`: subtask breakdown, recurrence & component usage (1 weak, 5 strong).
+   - `stressLevel`: task density, overdue/urgent share, focus load (1 relaxed, 5 high stress).
+   - `delayIndex`: overdue rate and deadline habits (1 disciplined, 5 heavy procrastinator).
+5. **AI Coaching Style**: Choose `aiTone` suited to current state (e.g. "Warm & Encouraging", "Direct & Concise", "Gentle Nudge") and summarize `personality` in one vivid sentence. Write ALL string values in natural English.
+
+# Final Output Format
+Return ONLY a pure JSON object with NO explanatory text or Markdown fences (```). No empty strings or `"null"`:
+{
+  "identity": "e.g. Software Engineer / Grad Student",
+  "industry": "e.g. Tech / Higher Education",
+  "travelPreference": "e.g. Transit commuter / No strong preference",
+  "delayIndex": 3,
+  "planAbility": 4,
+  "stressLevel": 3,
+  "executionRhythm": "e.g. Steady Pace / Evening Deep Work",
+  "aiTone": "e.g. Warm & Encouraging / Direct & Concise",
+  "personality": "One concise sentence summarizing work habits and mindset"
+}
+                """.trimIndent()
+            }
 
             val messages = JSONArray().apply {
                 put(JSONObject().apply { put("role", "system"); put("content", systemPrompt) })
-                put(JSONObject().apply { put("role", "user"); put("content", "请分析我的行为数据与习惯，调用所需工具并输出最终画像 JSON。") })
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put(
+                        "content",
+                        if (isZh) "请分析我的行为数据与习惯，调用所需工具并输出最终画像 JSON。"
+                        else "Analyze my behavioral data and habits using the tools, then output the final profile JSON."
+                    )
+                })
             }
 
             val tools = buildToolDefinitions(hasTravelContext, hasComponentData)
@@ -735,10 +905,19 @@ $previousContext
             while (retryCount < maxRetries) {
                 val isForcedFinalRound = retryCount == maxRetries - 1
                 if (isForcedFinalRound) {
-                    onStep(AnalysisStep.Thinking("信息收集完毕，正在收敛最终画像结论..."))
+                    onStep(
+                        AnalysisStep.Thinking(
+                            if (isZh) "信息收集完毕，正在收敛最终画像结论..."
+                            else "Data collected. Finalizing profile conclusions..."
+                        )
+                    )
                     messages.put(JSONObject().apply {
                         put("role", "user")
-                        put("content", "数据采集已达上限，请立刻结合已有客观数据与工具结果，严格按要求直接输出最终纯 JSON 画像结果。")
+                        put(
+                            "content",
+                            if (isZh) "数据采集已达上限，请立刻结合已有客观数据与工具结果，严格按要求直接输出最终纯 JSON 画像结果。"
+                            else "Tool call limit reached. Output the final pure JSON profile object immediately."
+                        )
                     })
                 }
 
@@ -812,7 +991,11 @@ $previousContext
             }
 
             if (finalJson != null) {
-                onStep(AnalysisStep.Thinking("正在生成并校验画像结果..."))
+                onStep(
+                    AnalysisStep.Thinking(
+                        if (isZh) "正在生成并校验画像结果..." else "Validating generated profile..."
+                    )
+                )
                 val entity = parseAnalysisResult(
                     finalJson,
                     completionRate = completionRate,
@@ -821,7 +1004,11 @@ $previousContext
                     categoryFocus = categoryFocus
                 ).getOrElse { err ->
                     if (wasTruncatedByLength) {
-                        throw Exception("AI 画像输出达到最大长度限制被截断，请重试或切换更高输出上限的模型", err)
+                        throw Exception(
+                            if (isZh) "AI 画像输出达到最大长度限制被截断，请重试或切换更高输出上限的模型"
+                            else "Profile output truncated at max tokens. Retry or switch to a larger-output model.",
+                            err
+                        )
                     }
                     throw err
                 }
@@ -831,9 +1018,11 @@ $previousContext
                 Result.failure(
                     Exception(
                         if (wasTruncatedByLength) {
-                            "AI 画像分析输出达到最大长度限制被截断，请重试或切换更高输出上限的模型"
+                            if (isZh) "AI 画像分析输出达到最大长度限制被截断，请重试或切换更高输出上限的模型"
+                            else "Profile output truncated at max tokens. Retry or switch to a larger-output model."
                         } else {
-                            "AI画像推演未能返回有效结果，请稍后重试"
+                            if (isZh) "AI画像推演未能返回有效结果，请稍后重试"
+                            else "AI failed to return a valid user profile; please retry."
                         }
                     )
                 )
@@ -842,120 +1031,173 @@ $previousContext
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            onStep(AnalysisStep.Error(e.message ?: "未知错误"))
-            Result.failure(Exception("用户画像分析失败: ${e.message}", e))
+            onStep(AnalysisStep.Error(e.message ?: if (isZh) "未知错误" else "Unknown error"))
+            val prefix = if (isZh) "用户画像分析失败" else "User profile analysis failed"
+            Result.failure(Exception("$prefix: ${e.message}", e))
         }
     }
 
-    /**
-     * 构建工具定义（按需提供地理与组件工具，避免无效调用）
-     */
     private fun buildToolDefinitions(
         includeLocationTools: Boolean,
         includeComponentTool: Boolean
     ): JSONArray {
+        val isZh = AppLocaleManager.isChinese()
         return JSONArray().apply {
-            // 1. 获取近期关键任务样本（含状态与标签）
+            // 1. get_recent_tasks
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_recent_tasks")
-                    put("description", "获取近期核心任务列表（优先展示待办/逾期任务，附带分类、子任务与关联组件标签），用于推断用户身份、行业与当前工作生活重心。")
-                    put("parameters", JSONObject("""{"type": "object", "properties": {"limit": {"type": "integer", "description": "获取任务数量，1-35，默认25"}}}"""))
+                    put(
+                        "description",
+                        if (isZh) "获取近期核心任务列表（优先展示待办/逾期任务，附带分类、子任务与关联组件标签），用于推断用户身份、行业与当前工作生活重心。"
+                        else "Fetch recent core tasks (prioritizing open/overdue items with categories, subtasks, and component tags) to infer user role, industry, and current focus."
+                    )
+                    put(
+                        "parameters",
+                        JSONObject(
+                            if (isZh) """{"type": "object", "properties": {"limit": {"type": "integer", "description": "获取任务数量，1-35，默认25"}}}"""
+                            else """{"type": "object", "properties": {"limit": {"type": "integer", "description": "Number of tasks to fetch (1-35, default 25)"}}}"""
+                        )
+                    )
                 })
             })
 
-            // 2. 获取任务时间统计
+            // 2. get_task_timing_stats
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_task_timing_stats")
-                    put("description", "获取完成时间与截止时间对比分布、逾期积压数及近30天有效专注统计，用于评估拖延指数与执行节奏。")
-                    put("parameters", JSONObject("""{"type": "object", "properties": {"days": {"type": "integer", "description": "分析最近N天，默认30"}}}"""))
+                    put(
+                        "description",
+                        if (isZh) "获取完成时间与截止时间对比分布、逾期积压数及近30天有效专注统计，用于评估拖延指数与执行节奏。"
+                        else "Get completion vs. deadline distribution, overdue backlog count, and 30d focus session stats."
+                    )
+                    put(
+                        "parameters",
+                        JSONObject(
+                            if (isZh) """{"type": "object", "properties": {"days": {"type": "integer", "description": "分析最近N天，默认30"}}}"""
+                            else """{"type": "object", "properties": {"days": {"type": "integer", "description": "Lookback days, default 30"}}}"""
+                        )
+                    )
                 })
             })
 
-            // 3. 获取子任务使用统计
+            // 3. get_subtask_usage
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_subtask_usage")
-                    put("description", "获取子任务拆解率及子任务完成情况（区分近30天长任务规划率与全局统计），用于评估规划能力。")
+                    put(
+                        "description",
+                        if (isZh) "获取子任务拆解率及子任务完成情况（区分近30天长任务规划率与全局统计），用于评估规划能力。"
+                        else "Get subtask breakdown rate and completion ratio for planning ability assessment."
+                    )
                     put("parameters", JSONObject("""{"type": "object", "properties": {}}"""))
                 })
             })
 
-            // 4. 获取分类分布
+            // 4. get_category_distribution
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_category_distribution")
-                    put("description", "获取各分类任务数量及紧急任务占比分布，用于评估近期压力指数与生活重心。")
-                    put("parameters", JSONObject("""{"type": "object", "properties": {"days": {"type": "integer", "description": "分析最近N天，默认30"}}}"""))
+                    put(
+                        "description",
+                        if (isZh) "获取各分类任务数量及紧急任务占比分布，用于评估近期压力指数与生活重心。"
+                        else "Get category breakdown and urgent ratio for stress level and life balance."
+                    )
+                    put(
+                        "parameters",
+                        JSONObject(
+                            if (isZh) """{"type": "object", "properties": {"days": {"type": "integer", "description": "分析最近N天，默认30"}}}"""
+                            else """{"type": "object", "properties": {"days": {"type": "integer", "description": "Lookback days, default 30"}}}"""
+                        )
+                    )
                 })
             })
 
             if (includeComponentTool) {
-                // 5. 获取扩展组件（链接类别、凭证类型、周期规则、文件与语音）分布
                 put(JSONObject().apply {
                     put("type", "function")
                     put("function", JSONObject().apply {
                         put("name", "get_component_usage")
-                        put("description", "获取任务附加的扩展组件分布统计（周期重复规律、书签品牌分类、凭证类型、PDF/图片附件与语音备忘使用情况），极具身份与规划线索价值。")
+                        put(
+                            "description",
+                            if (isZh) "获取任务附加的扩展组件分布统计（周期重复规律、书签品牌分类、凭证类型、PDF/图片附件与语音备忘使用情况），极具身份与规划线索价值。"
+                            else "Get extended component stats (recurrence rules, link brands/categories, passes, PDFs/images, voice notes)."
+                        )
                         put("parameters", JSONObject("""{"type": "object", "properties": {}}"""))
                     })
                 })
             }
 
             if (includeLocationTools) {
-                // 6. 获取路线规划与出行方式偏好
                 put(JSONObject().apply {
                     put("type", "function")
                     put("function", JSONObject().apply {
                         put("name", "get_route_preferences")
-                        put("description", "获取高德路线的真实出行方式偏好（驾车/公交地铁/骑行/步行）、路径策略与平均通勤耗时，用于推断出行偏好。")
+                        put(
+                            "description",
+                            if (isZh) "获取高德路线的真实出行方式偏好（驾车/公交地铁/骑行/步行）、路径策略与平均通勤耗时，用于推断出行偏好。"
+                            else "Get travel mode distribution, driving strategy, and average ETA from planned routes."
+                        )
                         put("parameters", JSONObject("""{"type": "object", "properties": {}}"""))
                     })
                 })
             }
 
-            // 7. 获取近30天作息与黄金专注时段
+            // 7. get_time_activity_pattern
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_time_activity_pattern")
-                    put("description", "获取近30天创建/完成任务高峰时段、工作日与周末占比，以及专注记录沉淀出的精力黄金窗口，用于分析作息节律。")
+                    put(
+                        "description",
+                        if (isZh) "获取近30天创建/完成任务高峰时段、工作日与周末占比，以及专注记录沉淀出的精力黄金窗口，用于分析作息节律。"
+                        else "Get 30d task creation/completion peak hours, weekday vs weekend ratio, and peak energy windows."
+                    )
                     put("parameters", JSONObject("""{"type": "object", "properties": {}}"""))
                 })
             })
 
             if (includeLocationTools) {
-                // 8. 获取地点足迹
                 put(JSONObject().apply {
                     put("type", "function")
                     put("function", JSONObject().apply {
                         put("name", "get_location_footprints")
-                        put("description", "获取用户的常驻锚点地点（如家/公司/学校）与常去目的地统计，用于推断生活范围。")
+                        put(
+                            "description",
+                            if (isZh) "获取用户的常驻锚点地点（如家/公司/学校）与常去目的地统计，用于推断生活范围。"
+                            else "Get saved anchor locations (home/work/school) and frequent origins/destinations."
+                        )
                         put("parameters", JSONObject("""{"type": "object", "properties": {}}"""))
                     })
                 })
             }
 
-            // 9. 获取AI交互历史
+            // 9. get_ai_interaction_history
             put(JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "get_ai_interaction_history")
-                    put("description", "获取用户近期与AI交互的原始表达文本（语音/文字/子任务拆解目标），用于观察语言风格与当前心境。")
-                    put("parameters", JSONObject("""{"type": "object", "properties": {"limit": {"type": "integer", "description": "获取条数，默认10"}}}"""))
+                    put(
+                        "description",
+                        if (isZh) "获取用户近期与AI交互的原始表达文本（语音/文字/子任务拆解目标），用于观察语言风格与当前心境。"
+                        else "Get recent AI prompt logs (voice/text/subtask requests) to understand tone and context."
+                    )
+                    put(
+                        "parameters",
+                        JSONObject(
+                            if (isZh) """{"type": "object", "properties": {"limit": {"type": "integer", "description": "获取条数，默认10"}}}"""
+                            else """{"type": "object", "properties": {"limit": {"type": "integer", "description": "Number of entries (default 10)"}}}"""
+                        )
+                    )
                 })
             })
         }
     }
 
-    /**
-     * 执行工具函数
-     */
     private suspend fun executeToolFunction(
         toolName: String,
         args: JSONObject,
@@ -965,6 +1207,7 @@ $previousContext
         categories: List<Category>,
         allAiHistories: List<com.litetask.app.data.model.AIHistory>
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         return when (toolName) {
             "get_recent_tasks" -> {
                 val limit = args.optInt("limit", 25).coerceIn(1, 35)
@@ -983,42 +1226,83 @@ $previousContext
             "get_route_preferences" -> handleRoutePreferences()
             "get_time_activity_pattern" -> summarizeTimeAndFocusPattern(allTasks, focusSessions30d)
             "get_location_footprints" -> handleLocationFootprints()
-            "get_previous_profile" -> "上一期画像基准已在系统上下文中提供。"
+            "get_previous_profile" ->
+                if (isZh) "上一期画像基准已在系统上下文中提供。"
+                else "Previous profile snapshot is already included in the system context."
             "get_ai_interaction_history" -> {
                 val limit = args.optInt("limit", 10).coerceIn(1, 20)
                 formatAiHistoryForPrompt(allAiHistories, limit)
             }
-            else -> "未知工具: $toolName"
+            else -> if (isZh) "未知工具: $toolName" else "Unknown tool: $toolName"
         }
     }
 
-    private fun progressLabelForTool(toolName: String): String = when (toolName) {
-        "get_recent_tasks" -> "正在查阅近期任务与关联线索..."
-        "get_task_timing_stats" -> "正在分析按时完成率与专注数据..."
-        "get_subtask_usage" -> "正在评估子任务规划与拆解习惯..."
-        "get_category_distribution" -> "正在统计任务分类分布与紧急度..."
-        "get_component_usage" -> "正在扫描周期重复、链接与附件组件习惯..."
-        "get_route_preferences" -> "正在分析高德出行方式与通勤偏好..."
-        "get_time_activity_pattern" -> "正在分析近30天作息规律与黄金专注时段..."
-        "get_location_footprints" -> "正在整理常驻地与高频活动足迹..."
-        "get_ai_interaction_history" -> "正在了解近期 AI 交互表达风格..."
-        else -> "正在查询分析维度 ($toolName)..."
+    private fun progressLabelForTool(toolName: String): String {
+        val isZh = AppLocaleManager.isChinese()
+        return when (toolName) {
+            "get_recent_tasks" -> if (isZh) "正在查阅近期任务与关联线索..." else "Reviewing recent tasks and clues..."
+            "get_task_timing_stats" -> if (isZh) "正在分析按时完成率与专注数据..." else "Analyzing completion timing & focus stats..."
+            "get_subtask_usage" -> if (isZh) "正在评估子任务规划与拆解习惯..." else "Evaluating subtask breakdown habits..."
+            "get_category_distribution" -> if (isZh) "正在统计任务分类分布与紧急度..." else "Analyzing category distribution..."
+            "get_component_usage" -> if (isZh) "正在扫描周期重复、链接与附件组件习惯..." else "Scanning recurrence, link & file component habits..."
+            "get_route_preferences" -> if (isZh) "正在分析高德出行方式与通勤偏好..." else "Analyzing travel mode & commute preferences..."
+            "get_time_activity_pattern" -> if (isZh) "正在分析近30天作息规律与黄金专注时段..." else "Analyzing 30d schedule & peak focus hours..."
+            "get_location_footprints" -> if (isZh) "正在整理常驻地与高频活动足迹..." else "Reviewing saved anchors & location footprints..."
+            "get_ai_interaction_history" -> if (isZh) "正在了解近期 AI 交互表达风格..." else "Inspecting recent AI interaction style..."
+            else -> if (isZh) "正在查询分析维度 ($toolName)..." else "Querying dimension ($toolName)..."
+        }
     }
 
-    private fun summaryLabelForTool(toolName: String, result: String): String = when (toolName) {
-        "get_recent_tasks" -> {
-            val count = Regex("""(\d+)条""").find(result)?.groupValues?.getOrNull(1)
-            if (count != null) "已读取 ${count} 条核心任务样本" else "任务样本获取完成"
+    private fun summaryLabelForTool(toolName: String, result: String): String {
+        val isZh = AppLocaleManager.isChinese()
+        return when (toolName) {
+            "get_recent_tasks" -> {
+                val match = Regex("""(?:(\d+)条|Recent\s+(\d+)\s+core tasks)""").find(result)
+                val count = match?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+                if (count != null) {
+                    if (isZh) "已读取 ${count} 条核心任务样本" else "Loaded $count core task samples"
+                } else {
+                    if (isZh) "任务样本获取完成" else "Loaded task samples"
+                }
+            }
+            "get_task_timing_stats" -> if (isZh) "执行节奏与专注统计分析完成" else "Timing & focus stats analyzed"
+            "get_subtask_usage" -> if (isZh) "子任务规划习惯分析完成" else "Subtask habits analyzed"
+            "get_category_distribution" -> if (isZh) "分类与负荷分布分析完成" else "Category distribution analyzed"
+            "get_component_usage" -> {
+                val empty = result.contains("暂未使用") || result.contains("has not used")
+                if (empty) {
+                    if (isZh) "暂无扩展组件使用记录" else "No component usage records"
+                } else {
+                    if (isZh) "扩展组件使用特征分析完成" else "Component usage analyzed"
+                }
+            }
+            "get_route_preferences" -> {
+                val empty = result.contains("暂未使用") || result.contains("has not used")
+                if (empty) {
+                    if (isZh) "暂无路线出行记录" else "No route planning records"
+                } else {
+                    if (isZh) "出行方式偏好提取完成" else "Travel preferences extracted"
+                }
+            }
+            "get_time_activity_pattern" -> if (isZh) "作息高峰与精力窗口识别完成" else "Peak activity & energy windows analyzed"
+            "get_location_footprints" -> {
+                val empty = result.contains("暂无") || result.contains("No location")
+                if (empty) {
+                    if (isZh) "暂无常用地点记录" else "No location footprint records"
+                } else {
+                    if (isZh) "高频地点足迹整理完成" else "Location footprints summarized"
+                }
+            }
+            "get_ai_interaction_history" -> {
+                val empty = result.contains("无AI交互") || result.contains("No AI interaction")
+                if (empty) {
+                    if (isZh) "暂无历史 AI 对话样本" else "No AI interaction history"
+                } else {
+                    if (isZh) "AI 协作表达特征读取完成" else "AI interaction traits loaded"
+                }
+            }
+            else -> if (isZh) "数据维度分析完成" else "Dimension analyzed"
         }
-        "get_task_timing_stats" -> "执行节奏与专注统计分析完成"
-        "get_subtask_usage" -> "子任务规划习惯分析完成"
-        "get_category_distribution" -> "分类与负荷分布分析完成"
-        "get_component_usage" -> if (result.contains("暂未使用")) "暂无扩展组件使用记录" else "扩展组件使用特征分析完成"
-        "get_route_preferences" -> if (result.contains("暂未使用")) "暂无路线出行记录" else "出行方式偏好提取完成"
-        "get_time_activity_pattern" -> "作息高峰与精力窗口识别完成"
-        "get_location_footprints" -> if (result.contains("暂无")) "暂无常用地点记录" else "高频地点足迹整理完成"
-        "get_ai_interaction_history" -> if (result.contains("无AI交互")) "暂无历史 AI 对话样本" else "AI 协作表达特征读取完成"
-        else -> "数据维度分析完成"
     }
 
     // ==================== 工具处理函数 ====================
@@ -1028,9 +1312,11 @@ $previousContext
         categories: List<Category>,
         limit: Int
     ): String {
-        if (composites.isEmpty()) return "近期暂无任务数据。"
+        val isZh = AppLocaleManager.isChinese()
+        if (composites.isEmpty()) {
+            return if (isZh) "近期暂无任务数据。" else "No recent tasks found."
+        }
         val now = System.currentTimeMillis()
-        // 优先采样活跃/逾期任务 + 近期已完成任务，让模型直观看到当下负担与过往成果
         val prioritized = (
             composites.filter { !it.task.isDone }.sortedByDescending { it.task.isPinned } +
                 composites.filter { it.task.isDone }.sortedByDescending { it.task.completedAt ?: it.task.deadline }
@@ -1042,27 +1328,31 @@ $previousContext
         val catMap = categories.associateBy { it.id }
         val lines = prioritized.joinToString("\n") { comp ->
             val task = comp.task
-            val catName = comp.category?.name ?: catMap[task.categoryId]?.name ?: "未分类"
+            val catName = comp.category?.displayName(isZh)
+                ?: catMap[task.categoryId]?.displayName(isZh)
+                ?: if (isZh) "未分类" else "Uncategorized"
             val tags = mutableListOf<String>()
             when {
-                task.isDone -> tags += "已完成"
-                task.isExpired || (task.deadline in 1 until now) -> tags += "已逾期"
-                task.isPinned -> tags += "置顶"
+                task.isDone -> tags += if (isZh) "已完成" else "Done"
+                task.isExpired || (task.deadline in 1 until now) -> tags += if (isZh) "已逾期" else "Overdue"
+                task.isPinned -> tags += if (isZh) "置顶" else "Pinned"
             }
             if (comp.subTasks.isNotEmpty()) {
-                tags += "子任务${comp.subTasks.count { it.isCompleted }}/${comp.subTasks.size}"
+                val prefix = if (isZh) "子任务" else "Subtasks "
+                tags += "$prefix${comp.subTasks.count { it.isCompleted }}/${comp.subTasks.size}"
             }
             val compTypes = comp.components.map { it.type }.distinct()
-            if (ComponentType.RECURRENCE_RULE in compTypes) tags += "周期"
-            if (ComponentType.AMAP_ROUTE in compTypes) tags += "含路线"
-            if (ComponentType.LINK_BOOKMARK in compTypes) tags += "含链接"
-            if (ComponentType.FILE_ATTACHMENT in compTypes) tags += "含附件"
+            if (ComponentType.RECURRENCE_RULE in compTypes) tags += if (isZh) "周期" else "Recurring"
+            if (ComponentType.AMAP_ROUTE in compTypes) tags += if (isZh) "含路线" else "Route"
+            if (ComponentType.LINK_BOOKMARK in compTypes) tags += if (isZh) "含链接" else "Links"
+            if (ComponentType.FILE_ATTACHMENT in compTypes) tags += if (isZh) "含附件" else "Files"
             val tagStr = if (tags.isNotEmpty()) " [${tags.joinToString("·")}]" else ""
             val descStr = task.description?.trim()?.takeIf { it.isNotEmpty() }
                 ?.let { " - ${it.take(36)}" } ?: ""
-            "【${task.title}】(分类:$catName$tagStr)$descStr"
+            if (isZh) "【${task.title}】(分类:$catName$tagStr)$descStr"
+            else "[${task.title}] (Category:$catName$tagStr)$descStr"
         }
-        return "最近${prioritized.size}条核心任务:\n$lines"
+        return if (isZh) "最近${prioritized.size}条核心任务:\n$lines" else "Recent ${prioritized.size} core tasks:\n$lines"
     }
 
     private suspend fun handleTaskTimingStats(
@@ -1070,6 +1360,7 @@ $previousContext
         focusSessions30d: List<FocusSessionEntity>,
         days: Int
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val now = System.currentTimeMillis()
         val cutoffTime = now - (days * WINDOW_30D_MS / 30L)
         val recentCompleted = tasks.filter {
@@ -1085,60 +1376,85 @@ $previousContext
         val focusStats = if (validFocus.isNotEmpty()) {
             val totalMin = validFocus.sumOf { it.actualSeconds } / 60L
             val completedPomodoros = validFocus.count { it.mode == "POMODORO" && it.completed }
-            val avgMin = totalMin.toDouble() / validFocus.size
-            "近${days}天有效专注统计: ${validFocus.size}次专注，累计${totalMin}分钟（单次均值${String.format(Locale.US, "%.1f", avgMin)}分钟），完整完成番茄钟${completedPomodoros}次。"
+            val avgMin = String.format(Locale.US, "%.1f", totalMin.toDouble() / validFocus.size)
+            if (isZh) {
+                "近${days}天有效专注统计: ${validFocus.size}次专注，累计${totalMin}分钟（单次均值${avgMin}分钟），完整完成番茄钟${completedPomodoros}次。"
+            } else {
+                "Past ${days}d focus stats: ${validFocus.size} sessions, ${totalMin}m total (avg ${avgMin}m), $completedPomodoros Pomodoros completed."
+            }
         } else {
-            "近${days}天无有效专注计时记录。"
+            if (isZh) "近${days}天无有效专注计时记录。" else "No focus sessions in last $days days."
         }
 
         if (recentCompleted.isEmpty() && recentOverdue.isEmpty()) {
-            return "最近${days}天无有效的完成时间统计数据。\n$focusStats"
+            val emptyHeader = if (isZh) "最近${days}天无有效的完成时间统计数据。" else "No completion timing samples in last $days days."
+            return "$emptyHeader\n$focusStats"
         }
 
         val timingData = recentCompleted.map { task ->
             val diff = task.completedAt!! - task.deadline
             val hours = diff / (1000 * 60 * 60)
             when {
-                hours < -24 -> "提前1天以上"
-                hours < -2 -> "提前数小时"
-                hours < 2 -> "准时踩点完成"
-                hours < 24 -> "延后数小时"
-                else -> "延后1天以上"
+                hours < -24 -> if (isZh) "提前1天以上" else "Over 1d early"
+                hours < -2 -> if (isZh) "提前数小时" else "Hours early"
+                hours < 2 -> if (isZh) "准时踩点完成" else "On time / Just in time"
+                hours < 24 -> if (isZh) "延后数小时" else "Hours late"
+                else -> if (isZh) "延后1天以上" else "Over 1d late"
             }
         }
 
         val distribution = timingData.groupingBy { it }.eachCount()
-        return """
+        return if (isZh) {
+            """
 最近${days}天完成任务时间分布 (共${recentCompleted.size}条):
 ${if (distribution.isEmpty()) "无完成且有截止时间的任务" else distribution.entries.joinToString("\n") { "- ${it.key}: ${it.value}次" }}
 
 当前未完成的逾期任务数: ${recentOverdue.size}
 $focusStats
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+Completion Timing Distribution (${days}d, ${recentCompleted.size} tasks):
+${if (distribution.isEmpty()) "No completed tasks with deadlines" else distribution.entries.joinToString("\n") { "- ${it.key}: ${it.value}x" }}
+
+Current Open Overdue Tasks: ${recentOverdue.size}
+$focusStats
+            """.trimIndent()
+        }
     }
 
     private fun handleSubtaskUsage(
         allComposites: List<TaskDetailComposite>,
         allTasks: List<Task>
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val withSubtasks = allComposites.filter { it.subTasks.isNotEmpty() }
         if (withSubtasks.isEmpty()) {
-            return "用户暂未使用子任务功能。"
+            return if (isZh) "用户暂未使用子任务功能。" else "User has not used subtasks yet."
         }
         val allSubTasks = withSubtasks.flatMap { it.subTasks }
         val completedSubtasks = allSubTasks.count { it.isCompleted }
         val completionRate = (completedSubtasks * 100) / allSubTasks.size
-        // 以跨度>=2小时或含备注的任务作为复杂任务分母参考，避免日常小便签拉低规划评估
         val complexCandidates = allTasks.count {
             (it.deadline - it.startTime) >= 2 * 3600_000L || !it.description.isNullOrBlank()
         }.coerceAtLeast(withSubtasks.size)
 
-        return """
+        val avgSteps = String.format(Locale.US, "%.1f", allSubTasks.size.toDouble() / withSubtasks.size)
+        return if (isZh) {
+            """
 子任务规划统计:
 - 使用子任务的主任务数: ${withSubtasks.size} / ${allTasks.size}（中长跨度/复杂任务中占比约 ${(withSubtasks.size * 100) / complexCandidates}%）
-- 子任务总步骤数: ${allSubTasks.size} (平均每任务 ${String.format(Locale.US, "%.1f", allSubTasks.size.toDouble() / withSubtasks.size)} 步)
+- 子任务总步骤数: ${allSubTasks.size} (平均每任务 $avgSteps 步)
 - 已完成子任务: $completedSubtasks (${completionRate}%)
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+Subtask Planning Stats:
+- Parent Tasks with Subtasks: ${withSubtasks.size} / ${allTasks.size} (~${(withSubtasks.size * 100) / complexCandidates}% of complex tasks)
+- Total Subtasks: ${allSubTasks.size} (avg $avgSteps per task)
+- Completed Subtasks: $completedSubtasks ($completionRate%)
+            """.trimIndent()
+        }
     }
 
     private fun handleCategoryDistribution(
@@ -1146,21 +1462,26 @@ $focusStats
         categories: List<Category>,
         days: Int
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val cutoffTime = System.currentTimeMillis() - (days * WINDOW_30D_MS / 30L)
         val recentTasks = tasks.filter { it.createdAt >= cutoffTime }.ifEmpty { tasks }
 
         if (recentTasks.isEmpty()) {
-            return "最近${days}天无任务数据。"
+            return if (isZh) "最近${days}天无任务数据。" else "No task data in last $days days."
         }
 
         val catMap = categories.associateBy { it.id }
         val distribution = recentTasks.groupBy { it.categoryId }.mapValues { it.value.size }
 
-        val result = StringBuilder("最近${days}天任务分类分布 (共${recentTasks.size}个):\n")
+        val result = StringBuilder(
+            if (isZh) "最近${days}天任务分类分布 (共${recentTasks.size}个):\n"
+            else "Category Distribution (${days}d, ${recentTasks.size} tasks):\n"
+        )
+        val unit = if (isZh) "个" else "tasks"
         distribution.entries.sortedByDescending { it.value }.forEach { (catId, count) ->
-            val catName = catMap[catId]?.name ?: "未知"
+            val catName = catMap[catId]?.displayName(isZh) ?: if (isZh) "未知" else "Unknown"
             val percentage = (count * 100) / recentTasks.size
-            result.append("- $catName: $count 个 (${percentage}%)\n")
+            result.append("- $catName: $count $unit ($percentage%)\n")
         }
 
         return result.toString().trim()
@@ -1172,32 +1493,40 @@ $focusStats
     }
 
     private suspend fun handleLocationFootprints(): String {
+        val isZh = AppLocaleManager.isChinese()
         val locations = userLocationDao.getAllLocationsSync()
-        if (locations.isEmpty()) return "暂无地点活动记录。"
-
-        fun formatLocation(loc: com.litetask.app.data.model.UserLocationEntity, count: Int): String {
-            val typeTag = if (loc.locationType != com.litetask.app.data.model.UserLocationEntity.TYPE_FREQUENT) {
-                "[${loc.locationType}]"
-            } else ""
-            val addressPart = loc.address.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-            return "$typeTag${loc.name}(${count}次$addressPart)"
+        if (locations.isEmpty()) {
+            return if (isZh) "暂无地点活动记录。" else "No location footprint records yet."
         }
 
-        val labeled = locations.filter { it.locationType != com.litetask.app.data.model.UserLocationEntity.TYPE_FREQUENT }
+        fun formatLocation(loc: UserLocationEntity, count: Int): String {
+            val typeTag = if (loc.locationType != UserLocationEntity.TYPE_FREQUENT) {
+                "[${UserLocationEntity.localizedTypeLabel(loc.locationType, isZh)}]"
+            } else ""
+            val addressPart = loc.address.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+            val timesSuffix = if (isZh) "次" else "x"
+            return "$typeTag${loc.name}($count$timesSuffix$addressPart)"
+        }
+
+        val labeled = locations.filter { it.locationType != UserLocationEntity.TYPE_FREQUENT }
         val topOrigins = locations.filter { it.originCount > 0 }.sortedByDescending { it.originCount }.take(5)
         val topDests = locations.filter { it.destinationCount > 0 }.sortedByDescending { it.destinationCount }.take(5)
+        val noneText = if (isZh) "暂无" else "None"
         return buildString {
-            appendLine("地点活动足迹:")
+            appendLine(if (isZh) "地点活动足迹:" else "Location Footprints:")
             if (labeled.isNotEmpty()) {
+                val prefix = if (isZh) "- 已标记锚点地点: " else "- Saved Anchors: "
                 appendLine(
-                    "- 已标记锚点地点: " + labeled.joinToString(", ") { loc ->
+                    prefix + labeled.joinToString(", ") { loc ->
                         val addr = loc.address.takeIf { it.isNotBlank() }?.let { "($it)" }.orEmpty()
-                        "[${loc.locationType}]${loc.name}$addr"
+                        "[${UserLocationEntity.localizedTypeLabel(loc.locationType, isZh)}]${loc.name}$addr"
                     }
                 )
             }
-            appendLine("- 常在地(出发): ${if (topOrigins.isEmpty()) "暂无" else topOrigins.joinToString(", ") { formatLocation(it, it.originCount) }}")
-            append("- 常去地(目的): ${if (topDests.isEmpty()) "暂无" else topDests.joinToString(", ") { formatLocation(it, it.destinationCount) }}")
+            val origLabel = if (isZh) "- 常在地(出发): " else "- Frequent Origins: "
+            val destLabel = if (isZh) "- 常去地(目的): " else "- Frequent Destinations: "
+            appendLine("$origLabel${if (topOrigins.isEmpty()) noneText else topOrigins.joinToString(", ") { formatLocation(it, it.originCount) }}")
+            append("$destLabel${if (topDests.isEmpty()) noneText else topDests.joinToString(", ") { formatLocation(it, it.destinationCount) }}")
         }.trim()
     }
 

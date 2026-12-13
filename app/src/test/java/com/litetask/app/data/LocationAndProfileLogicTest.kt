@@ -27,14 +27,27 @@ import com.litetask.app.data.repository.BackupRepository
 import com.litetask.app.data.repository.LocationTracker
 import com.litetask.app.ui.history.AIHistoryFilter
 import com.litetask.app.ui.history.AIHistoryViewModel
+import com.litetask.app.util.AppLocaleManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class LocationAndProfileLogicTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     @Test
     fun `findMatchingLocation prefers 300m cluster first and blocks cross-city same-name collapse`() {

@@ -45,5 +45,20 @@ data class UserLocationEntity(
         const val TYPE_SCHOOL = "学校"
         const val TYPE_FREQUENT = "常去"
         val ALL_TYPES = listOf(TYPE_HOME, TYPE_WORK, TYPE_SCHOOL, TYPE_FREQUENT)
+
+        fun localizedTypeLabel(
+            type: String,
+            isChinese: Boolean = com.litetask.app.util.AppLocaleManager.isChinese()
+        ): String = if (isChinese) {
+            type
+        } else {
+            when (type.trim()) {
+                TYPE_HOME, "Home" -> "Home"
+                TYPE_WORK, "Work", "Office" -> "Work"
+                TYPE_SCHOOL, "School", "Campus" -> "School"
+                TYPE_FREQUENT, "Frequent" -> "Frequent"
+                else -> type
+            }
+        }
     }
 }

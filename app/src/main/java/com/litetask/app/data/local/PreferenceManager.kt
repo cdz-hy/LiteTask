@@ -2,6 +2,10 @@ package com.litetask.app.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.litetask.app.data.model.SettingsBackupPayload
+import com.litetask.app.data.model.SettingsImportStats
+import com.litetask.app.util.AppLocaleManager
+import com.litetask.app.util.SettingsBackupCodec
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -72,6 +76,13 @@ class PreferenceManager @Inject constructor(
         sharedPrefs.getBoolean(KEY_MERGE_TIMELINE_EXPIRED_TASKS, false)
     }
 
+    /**
+     * 右下角默认 FAB 操作 Flow（修改或导入设置后首页实时生效）
+     */
+    val defaultFabActionFlow: Flow<String> = preferenceFlow(KEY_DEFAULT_FAB_ACTION) { sharedPrefs ->
+        sharedPrefs.getString(KEY_DEFAULT_FAB_ACTION, DEFAULT_FAB_ACTION) ?: DEFAULT_FAB_ACTION
+    }
+
     companion object {
         // AI 相关
         private const val KEY_API_KEY = "api_key"
@@ -95,6 +106,7 @@ class PreferenceManager @Inject constructor(
         private const val KEY_REMINDER_VIBRATION_ENABLED = "reminder_vibration_enabled"
         
         // 用户偏好相关
+        private const val KEY_APP_LANGUAGE = AppLocaleManager.KEY_APP_LANGUAGE
         private const val KEY_DEFAULT_FAB_ACTION = "default_fab_action"
         private const val KEY_DEFAULT_HOME_VIEW = "default_home_view"
         private const val KEY_SHOW_TIMELINE_SEARCH_BAR = "show_timeline_search_bar"
@@ -186,22 +198,22 @@ class PreferenceManager @Inject constructor(
         prefs.edit().putString(KEY_CUSTOM_BASE_URL, baseUrl.trim()).apply()
     }
 
-    /**
-     * 校验当前选中的 AI 配置是否完整；可用返回 null，否则返回提示信息。
-     */
+    // ========== AI 配置 ==========
+
     fun getAiConfigError(overrideApiKey: String? = null): String? {
         val providerId = getAiProvider()
         val apiKey = overrideApiKey?.takeIf { it.isNotBlank() && it != "DEMO_KEY" }
             ?: getApiKey(providerId).orEmpty()
+        val zh = AppLocaleManager.isChinese()
         if (apiKey.isBlank() && providerId != "custom_openai") {
-            return "未设置 API Key，请在设置中配置"
+            return if (zh) "未设置 API Key，请在设置中配置" else "API Key is not set. Please configure it in Settings."
         }
         if (providerId == "custom_openai") {
             if (getCustomBaseUrl().isBlank()) {
-                return "请先在设置中填写 OpenAI 兼容接口的 Base URL"
+                return if (zh) "请先在设置中填写 OpenAI 兼容接口的 Base URL" else "Please set the OpenAI-compatible Base URL in Settings."
             }
             if (getAiModel().isBlank()) {
-                return "请先在设置中填写自定义接口的模型 ID"
+                return if (zh) "请先在设置中填写自定义接口的模型 ID" else "Please enter the Model ID for your custom endpoint in Settings."
             }
         }
         return null
@@ -457,6 +469,18 @@ class PreferenceManager @Inject constructor(
     }
     
     // ========== 用户偏好配置 ==========
+
+    fun getAppLanguage(): String {
+        val value = AppLocaleManager.normalizePreference(prefs.getString(KEY_APP_LANGUAGE, AppLocaleManager.MODE_SYSTEM))
+        AppLocaleManager.syncCacheFromPreference(value)
+        return value
+    }
+
+    fun setAppLanguage(language: String) {
+        val normalized = AppLocaleManager.normalizePreference(language)
+        AppLocaleManager.syncCacheFromPreference(normalized)
+        prefs.edit().putString(KEY_APP_LANGUAGE, normalized).commit()
+    }
     
     /**
      * 获取默认 FAB 操作（voice/text/manual）
@@ -673,5 +697,91 @@ class PreferenceManager @Inject constructor(
 
     fun setLocationFootprintEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LOCATION_FOOTPRINT_ENABLED, enabled).apply()
+    }
+
+    // ========== 配置与密钥快捷导出 / 导入恢复 ==========
+
+    /**
+     * 导出当前全部有效配置与服务密钥快照（自动排除设备强相关的系统日历 ID、小组件 ID 与运行时间戳）。
+     */
+    fun exportSettingsSnapshot(
+        includeCredentials: Boolean = true,
+        includePreferences: Boolean = true,
+        exportedAt: Long = System.currentTimeMillis()
+    ): SettingsBackupPayload {
+        val mergedMap = linkedMapOf<String, Any?>()
+        mergedMap.putAll(prefs.all)
+
+        if (includeCredentials) {
+            mergedMap[KEY_AI_PROVIDER] = getAiProvider()
+            mergedMap[KEY_AI_MODEL] = getAiModel()
+            mergedMap[KEY_CUSTOM_BASE_URL] = getCustomBaseUrl()
+            mergedMap[KEY_SPEECH_PROVIDER] = getSpeechProvider()
+            getAMapKey()?.let { mergedMap[KEY_AMAP_KEY] = it }
+        }
+
+        if (includePreferences) {
+            mergedMap[KEY_APP_LANGUAGE] = getAppLanguage()
+            mergedMap[KEY_DEFAULT_FAB_ACTION] = getDefaultFabAction()
+            mergedMap[KEY_DEFAULT_HOME_VIEW] = getDefaultHomeView()
+            mergedMap[KEY_SHOW_TIMELINE_SEARCH_BAR] = isTimelineSearchBarVisible()
+            mergedMap[KEY_MERGE_TIMELINE_EXPIRED_TASKS] = isTimelineExpiredMerged()
+            mergedMap[KEY_GANTT_DEFAULT_MODE] = getGanttDefaultMode()
+            mergedMap[KEY_DEADLINE_URGENT_HOURS] = getDeadlineUrgentHours()
+            mergedMap[KEY_DEADLINE_SOON_HOURS] = getDeadlineSoonHours()
+            mergedMap[KEY_REMINDER_SOUND_ENABLED] = isReminderSoundEnabled()
+            mergedMap[KEY_REMINDER_VIBRATION_ENABLED] = isReminderVibrationEnabled()
+            mergedMap[KEY_ENABLE_AI_DESTINATION] = prefs.getBoolean(KEY_ENABLE_AI_DESTINATION, false)
+            mergedMap[KEY_LOCATION_FOOTPRINT_ENABLED] = isLocationFootprintEnabled()
+            mergedMap[KEY_ENABLE_AI_AGENT] = isAiAgentEnabled()
+            mergedMap[KEY_ENABLE_AI_AUTO_SUBTASKS] = isAiAutoSubTasksEnabled()
+            mergedMap[KEY_ENABLE_AI_AUTO_REMINDERS] = isAiAutoRemindersEnabled()
+            mergedMap[KEY_ENABLE_AUTO_PROFILE_ANALYSIS] = isAutoProfileAnalysisEnabled()
+            mergedMap[KEY_CALENDAR_AUTO_PUSH] = isCalendarAutoPushEnabled()
+            mergedMap[KEY_CALENDAR_PUSH_INCLUDE_DONE] = isCalendarPushIncludeDone()
+            mergedMap[KEY_CALENDAR_PULL_DAYS_AHEAD] = getCalendarPullDaysAhead()
+            mergedMap[KEY_CALENDAR_SYNC_REMINDERS] = isCalendarSyncReminders()
+            mergedMap[KEY_ICS_EXPORT_INCLUDE_DONE] = isIcsExportIncludeDone()
+            mergedMap[KEY_SCHEDULE_ADVICE_USE_CALENDAR] = isScheduleAdviceUseCalendarEnabled()
+        }
+
+        return SettingsBackupCodec.buildPayloadFromPrefsMap(
+            allPrefs = mergedMap,
+            includeCredentials = includeCredentials,
+            includePreferences = includePreferences,
+            exportedAt = exportedAt
+        )
+    }
+
+    /**
+     * 将解析并校验通过的配置快照恢复至本地 SharedPreferences。
+     */
+    fun importSettingsSnapshot(
+        payload: SettingsBackupPayload,
+        restoreCredentials: Boolean = true,
+        restorePreferences: Boolean = true,
+        preserveExistingNonEmptyKeys: Boolean = true
+    ): SettingsImportStats {
+        val (updates, stats) = SettingsBackupCodec.computeRestorePlan(
+            existingPrefs = prefs.all,
+            payload = payload,
+            restoreCredentials = restoreCredentials,
+            restorePreferences = restorePreferences,
+            preserveExistingNonEmptyKeys = preserveExistingNonEmptyKeys
+        )
+        if (updates.isNotEmpty()) {
+            val editor = prefs.edit()
+            updates.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    null -> editor.remove(key)
+                }
+            }
+            editor.apply()
+        }
+        return stats
     }
 }

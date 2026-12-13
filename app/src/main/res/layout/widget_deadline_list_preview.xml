@@ -70,7 +70,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="1dp"
                     android:layout_marginBottom="2dp"
-                    android:text="小时"
+                    android:text="@string/hours_short"
                     android:textColor="@color/on_surface_variant"
                     android:textSize="9sp" />
             </LinearLayout>
@@ -93,7 +93,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="交付产品演示视频"
+                    android:text="@string/widget_preview_deadline_task1"
                     android:textColor="@color/on_surface"
                     android:textSize="11sp"
                     android:textStyle="bold"
@@ -122,7 +122,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:text="今天 23:59"
+                        android:text="@string/widget_preview_deadline_time1"
                         android:textColor="@color/on_surface_variant"
                         android:textSize="9sp"
                         android:maxLines="1"
@@ -162,7 +162,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="1dp"
                     android:layout_marginBottom="2dp"
-                    android:text="小时"
+                    android:text="@string/hours_short"
                     android:textColor="@color/on_surface_variant"
                     android:textSize="9sp" />
             </LinearLayout>
@@ -185,7 +185,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="评审下周迭代方案"
+                    android:text="@string/widget_preview_deadline_task2"
                     android:textColor="@color/on_surface"
                     android:textSize="11sp"
                     android:textStyle="bold"
@@ -214,7 +214,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:text="明天 18:00"
+                        android:text="@string/widget_preview_deadline_time2"
                         android:textColor="@color/on_surface_variant"
                         android:textSize="9sp"
                         android:maxLines="1"
@@ -254,7 +254,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="1dp"
                     android:layout_marginBottom="2dp"
-                    android:text="天"
+                    android:text="@string/days_short"
                     android:textColor="@color/on_surface_variant"
                     android:textSize="9sp" />
             </LinearLayout>
@@ -277,7 +277,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Kotlin 深研笔记"
+                    android:text="@string/widget_preview_deadline_task3"
                     android:textColor="@color/on_surface"
                     android:textSize="11sp"
                     android:textStyle="bold"

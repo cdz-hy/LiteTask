@@ -69,7 +69,9 @@ import com.litetask.app.data.model.LinkBookmarkData
 import com.litetask.app.data.model.RecurrenceRuleData
 import com.litetask.app.data.model.TaskComponent
 import com.litetask.app.data.model.TaskComponentRegistry
+import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.data.model.VoiceNoteData
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,6 +100,7 @@ fun TaskComponentAddBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val scope = rememberCoroutineScope()
     var showAMapDialog by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
@@ -124,9 +127,17 @@ fun TaskComponentAddBar(
             imported.forEach(onAddFile)
             isImporting = false
             if (imported.size > 1) {
-                Toast.makeText(context, "已导入 ${imported.size} 个附件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (isZh) "已导入 ${imported.size} 个附件" else "Imported ${imported.size} attachments",
+                    Toast.LENGTH_SHORT
+                ).show()
             } else if (imported.isEmpty()) {
-                Toast.makeText(context, "无法读取所选文件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (isZh) "无法读取所选文件" else "Unable to read selected file(s)",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -170,7 +181,7 @@ fun TaskComponentAddBar(
     ) {
         item(key = "add_route") {
             ComponentBarActionPill(
-                label = "路线",
+                label = if (isZh) "路线" else "Route",
                 icon = Icons.Default.Map,
                 accentColor = Color(0xFF0284C7),
                 onClick = { showAMapDialog = true }
@@ -180,7 +191,7 @@ fun TaskComponentAddBar(
         item(key = "add_file") {
             Box {
                 ComponentBarActionPill(
-                    label = if (isImporting) "导入..." else "附件",
+                    label = if (isImporting) (if (isZh) "导入..." else "Importing...") else (if (isZh) "附件" else "Files"),
                     icon = Icons.Default.AttachFile,
                     accentColor = MaterialTheme.colorScheme.primary,
                     isLoading = isImporting,
@@ -192,7 +203,7 @@ fun TaskComponentAddBar(
                     onDismissRequest = { showAttachmentMenu = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("选择文件（可多选）") },
+                        text = { Text(if (isZh) "选择文件（可多选）" else "Choose Files") },
                         leadingIcon = { Icon(Icons.Default.AttachFile, null) },
                         onClick = {
                             showAttachmentMenu = false
@@ -200,7 +211,7 @@ fun TaskComponentAddBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("拍照上传") },
+                        text = { Text(if (isZh) "拍照上传" else "Take Photo") },
                         leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
                         onClick = {
                             showAttachmentMenu = false
@@ -211,12 +222,16 @@ fun TaskComponentAddBar(
                             } catch (_: Exception) {
                                 pendingCameraUriStr = null
                                 AttachmentStorageHelper.cleanupTempCameraFileIfMatches(context, camUri)
-                                Toast.makeText(context, "无法启动系统相机", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    if (isZh) "无法启动系统相机" else "Unable to open camera",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("相册图片（可多选）") },
+                        text = { Text(if (isZh) "相册图片（可多选）" else "Choose Photos") },
                         leadingIcon = { Icon(Icons.Default.PhotoLibrary, null) },
                         onClick = {
                             showAttachmentMenu = false
@@ -232,7 +247,7 @@ fun TaskComponentAddBar(
         if (onAddLink != null) {
             item(key = "add_link") {
                 ComponentBarActionPill(
-                    label = "链接",
+                    label = if (isZh) "链接" else "Link",
                     icon = Icons.Default.Link,
                     accentColor = Color(0xFF7C3AED),
                     onClick = { showLinkDialog = true }
@@ -243,7 +258,7 @@ fun TaskComponentAddBar(
         if (onAddAccessPass != null) {
             item(key = "add_pass") {
                 ComponentBarActionPill(
-                    label = "凭证",
+                    label = if (isZh) "凭证" else "Pass",
                     icon = Icons.Default.ConfirmationNumber,
                     accentColor = Color(0xFFD97706),
                     onClick = { showPassDialog = true }
@@ -254,7 +269,11 @@ fun TaskComponentAddBar(
         if (onAddRecurrence != null) {
             item(key = "add_recurrence") {
                 ComponentBarActionPill(
-                    label = if (existingRecurrenceRule != null) "已设重复" else "重复",
+                    label = if (existingRecurrenceRule != null) {
+                        if (isZh) "已设重复" else "Repeating"
+                    } else {
+                        if (isZh) "重复" else "Repeat"
+                    },
                     icon = Icons.Default.Repeat,
                     accentColor = Color(0xFF0D9488),
                     isHighlighted = existingRecurrenceRule != null,
@@ -266,7 +285,7 @@ fun TaskComponentAddBar(
         if (onAddVoiceNote != null) {
             item(key = "add_voice") {
                 ComponentBarActionPill(
-                    label = "语音",
+                    label = if (isZh) "语音" else "Voice",
                     icon = Icons.Default.Mic,
                     accentColor = Color(0xFFE11D48),
                     onClick = { showVoiceNoteDialog = true }
@@ -363,7 +382,19 @@ fun AddAMapRouteDialog(
         }
     }
 
-    var originName by remember(initialData) { mutableStateOf(initialData?.startName?.ifBlank { "我的位置" } ?: "我的位置") }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
+    val defaultOriginLabel = if (isZh) "我的位置" else "My Location"
+    val currentLocationLabel = if (isZh) "当前定位" else "Current Location"
+    var originName by remember(initialData, isZh) {
+        mutableStateOf(
+            initialData?.startName?.takeIf { it.isNotBlank() && !AMapRouteSupport.isDefaultOriginLabel(it) }
+                ?: if (initialData?.startName == "当前定位" || initialData?.startName.equals("Current Location", ignoreCase = true)) {
+                    currentLocationLabel
+                } else {
+                    defaultOriginLabel
+                }
+        )
+    }
     var originLat by remember(initialData) { mutableStateOf(initialData?.startLat) }
     var originLng by remember(initialData) { mutableStateOf(initialData?.startLng) }
 
@@ -447,12 +478,12 @@ fun AddAMapRouteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialData != null) "编辑路线导航" else "添加路线导航") },
+        title = { Text(if (initialData != null) (if (isZh) "编辑路线导航" else "Edit Route") else (if (isZh) "添加路线导航" else "Add Route")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // 1. 出发地选择器
                 Text(
-                    text = "出发地",
+                    text = if (isZh) "出发地" else "Origin",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -463,30 +494,30 @@ fun AddAMapRouteDialog(
                 ) {
                     item {
                         FilterChip(
-                            selected = originName == "我的位置" && originLat == null,
+                            selected = originName == defaultOriginLabel && originLat == null,
                             onClick = {
-                                originName = "我的位置"
+                                originName = defaultOriginLabel
                                 originLat = null
                                 originLng = null
                             },
-                            label = { Text("我的位置") }
+                            label = { Text(defaultOriginLabel) }
                         )
                     }
                     if (effectiveActions.onResolveCurrentLocation != null) {
                         item {
                             FilterChip(
-                                selected = originName == "当前定位" && originLat != null,
+                                selected = originName == currentLocationLabel && originLat != null,
                                 onClick = {
                                     scope.launch {
                                         isResolvingCurrentOrigin = true
                                         val current = effectiveActions.onResolveCurrentLocation.invoke()
                                         isResolvingCurrentOrigin = false
                                         if (current != null) {
-                                            originName = "当前定位"
+                                            originName = currentLocationLabel
                                             originLat = current.lat
                                             originLng = current.lng
                                         } else {
-                                            errorMsg = "未获取到定位权限或位置缓存"
+                                            errorMsg = if (isZh) "未获取到定位权限或位置缓存" else "Location permission or cached fix unavailable"
                                         }
                                     }
                                 },
@@ -500,15 +531,15 @@ fun AddAMapRouteDialog(
                                         Icon(Icons.Default.MyLocation, null, Modifier.size(16.dp))
                                     }
                                 },
-                                label = { Text("当前定位") }
+                                label = { Text(currentLocationLabel) }
                             )
                         }
                     }
                     items(validFrequentLocations, key = { it.id }) { loc ->
                         val badgePrefix = when (loc.locationType) {
-                            com.litetask.app.data.model.UserLocationEntity.TYPE_HOME -> "家 · "
-                            com.litetask.app.data.model.UserLocationEntity.TYPE_WORK -> "公司 · "
-                            com.litetask.app.data.model.UserLocationEntity.TYPE_SCHOOL -> "学校 · "
+                            UserLocationEntity.TYPE_HOME,
+                            UserLocationEntity.TYPE_WORK,
+                            UserLocationEntity.TYPE_SCHOOL -> "${UserLocationEntity.localizedTypeLabel(loc.locationType, isZh)} · "
                             else -> ""
                         }
                         val isSelected = originName == loc.name &&
@@ -539,7 +570,7 @@ fun AddAMapRouteDialog(
                             }
                             errorMsg = ""
                         },
-                        label = { Text("目的地 (例如: 中关村软件园)") },
+                        label = { Text(if (isZh) "目的地 (例如: 中关村软件园)" else "Destination (e.g., Central Station)") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { textFieldSize = it },
@@ -586,7 +617,7 @@ fun AddAMapRouteDialog(
 
                 // 3. 出行方式选择
                 Text(
-                    text = "出行方式",
+                    text = if (isZh) "出行方式" else "Travel Mode",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -648,7 +679,11 @@ fun AddAMapRouteDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isCalculatingEta) "正在计算预计路程时间…" else "预估路程：$etaPreviewText",
+                                text = if (isCalculatingEta) {
+                                    if (isZh) "正在计算预计路程时间…" else "Calculating estimated travel time…"
+                                } else {
+                                    if (isZh) "预估路程：$etaPreviewText" else "Est. travel: $etaPreviewText"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Medium
@@ -662,9 +697,9 @@ fun AddAMapRouteDialog(
                 }
                 Text(
                     text = if (hasValidKey) {
-                        "输入地点后可在下拉中精确选取，未选时确认将自动匹配坐标"
+                        if (isZh) "输入地点后可在下拉中精确选取，未选时确认将自动匹配坐标" else "Type a place to select from suggestions, or confirm to auto-match coordinates"
                     } else {
-                        "未配置高德 API Key，请先在设置 → 高德地图配置中填写 Key"
+                        if (isZh) "未配置高德 API Key，请先在设置 → 高德地图配置中填写 Key" else "AMap API Key not configured; add it in Settings → Maps & Location"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline
@@ -676,7 +711,7 @@ fun AddAMapRouteDialog(
                 onClick = {
                     val trimmedDest = destination.trim()
                     if (trimmedDest.isBlank()) {
-                        errorMsg = "请输入目的地"
+                        errorMsg = if (isZh) "请输入目的地" else "Please enter a destination"
                         return@TextButton
                     }
 
@@ -697,7 +732,7 @@ fun AddAMapRouteDialog(
                     }
 
                     if (effectiveActions.onGeocode == null && effectiveActions.onSearchLocations == null) {
-                        errorMsg = "未配置高德 API Key 或搜索服务"
+                        errorMsg = if (isZh) "未配置高德 API Key 或搜索服务" else "AMap API Key or search service not configured"
                         return@TextButton
                     }
 
@@ -711,7 +746,7 @@ fun AddAMapRouteDialog(
                             ?: effectiveActions.onGeocode?.invoke(trimmedDest)
                         if (matched == null) {
                             isLoading = false
-                            errorMsg = "未找到该地点，请检查关键词或高德 API Key"
+                            errorMsg = if (isZh) "未找到该地点，请检查关键词或高德 API Key" else "Place not found; check keywords or AMap Key"
                             return@launch
                         }
 
@@ -754,11 +789,11 @@ fun AddAMapRouteDialog(
                 },
                 enabled = !isLoading
             ) {
-                Text("确定")
+                Text(if (isZh) "确定" else "Confirm")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
         }
     )
 }
@@ -794,6 +829,7 @@ fun TaskComponentList(
     if (components.isEmpty()) return
 
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val scope = rememberCoroutineScope()
     val voicePlaybackState by com.litetask.app.util.VoiceNotePlayerManager.playbackState.collectAsState()
     var componentToDelete by remember { mutableStateOf<TaskComponent?>(null) }
@@ -820,9 +856,9 @@ fun TaskComponentList(
                     if (previewingFileComponent?.id == target.id) {
                         previewingFileComponent = target.copy(data = relinked)
                     }
-                    Toast.makeText(context, "已重新关联文件", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "已重新关联文件" else "File relinked", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "重新关联失败，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isZh) "重新关联失败，请重试" else "Relink failed; please retry", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -994,23 +1030,23 @@ fun TaskComponentList(
     // 二次确认对话框
     if (componentToDelete != null) {
         val title = when (componentToDelete) {
-            is TaskComponent.AMapComponent -> "删除路线"
-            is TaskComponent.FileComponent -> "删除附件"
-            is TaskComponent.LinkComponent -> "删除链接"
-            is TaskComponent.AccessPassComponent -> "删除凭证卡"
-            is TaskComponent.RecurrenceComponent -> "停止未来重复"
-            is TaskComponent.VoiceNoteComponent -> "删除语音备忘"
-            is TaskComponent.UnknownComponent -> "移除不兼容组件"
+            is TaskComponent.AMapComponent -> if (isZh) "删除路线" else "Remove Route"
+            is TaskComponent.FileComponent -> if (isZh) "删除附件" else "Remove Attachment"
+            is TaskComponent.LinkComponent -> if (isZh) "删除链接" else "Remove Link"
+            is TaskComponent.AccessPassComponent -> if (isZh) "删除凭证卡" else "Remove Pass"
+            is TaskComponent.RecurrenceComponent -> if (isZh) "停止未来重复" else "Stop Recurrence"
+            is TaskComponent.VoiceNoteComponent -> if (isZh) "删除语音备忘" else "Delete Voice Note"
+            is TaskComponent.UnknownComponent -> if (isZh) "移除不兼容组件" else "Remove Unsupported Component"
             null -> ""
         }
         val message = when (val c = componentToDelete) {
-            is TaskComponent.AMapComponent -> "确定要删除通往“${c.data.endName}”的路线吗？"
-            is TaskComponent.FileComponent -> "确定要删除附件“${c.data.effectiveDisplayName()}”吗？"
-            is TaskComponent.LinkComponent -> "确定要移除链接“${c.data.effectiveTitle()}”吗？"
-            is TaskComponent.AccessPassComponent -> "确定要删除凭证“${c.data.title} (${c.data.primaryCode})”吗？"
-            is TaskComponent.RecurrenceComponent -> "确定要移除此任务上的周期规则（仅停止生成未来任务，不影响当前及过往记录）吗？"
-            is TaskComponent.VoiceNoteComponent -> "确定要删除这条语音备忘吗？（若不再被其他任务引用，将同步清理本地音频文件）"
-            is TaskComponent.UnknownComponent -> "该组件（${c.rawType}）来自其他版本或暂不受支持，确定移除吗？"
+            is TaskComponent.AMapComponent -> if (isZh) "确定要删除通往“${c.data.endName}”的路线吗？" else "Remove the route to \"${c.data.endName}\"?"
+            is TaskComponent.FileComponent -> if (isZh) "确定要删除附件“${c.data.effectiveDisplayName()}”吗？" else "Remove attachment \"${c.data.effectiveDisplayName()}\"?"
+            is TaskComponent.LinkComponent -> if (isZh) "确定要移除链接“${c.data.effectiveTitle()}”吗？" else "Remove link \"${c.data.effectiveTitle()}\"?"
+            is TaskComponent.AccessPassComponent -> if (isZh) "确定要删除凭证“${c.data.title} (${c.data.primaryCode})”吗？" else "Remove pass \"${c.data.title} (${c.data.primaryCode})\"?"
+            is TaskComponent.RecurrenceComponent -> if (isZh) "确定要移除此任务上的周期规则（仅停止生成未来任务，不影响当前及过往记录）吗？" else "Remove this recurrence rule? Future instances will stop without affecting current or past tasks."
+            is TaskComponent.VoiceNoteComponent -> if (isZh) "确定要删除这条语音备忘吗？（若不再被其他任务引用，将同步清理本地音频文件）" else "Delete this voice note? Unused local audio files will also be removed."
+            is TaskComponent.UnknownComponent -> if (isZh) "该组件（${c.rawType}）来自其他版本或暂不受支持，确定移除吗？" else "This component (${c.rawType}) is unsupported in this version. Remove it?"
             null -> ""
         }
 
@@ -1026,12 +1062,12 @@ fun TaskComponentList(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("删除")
+                    Text(if (isZh) "删除" else "Delete")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { componentToDelete = null }) {
-                    Text("取消")
+                    Text(if (isZh) "取消" else "Cancel")
                 }
             }
         )
@@ -1159,6 +1195,8 @@ fun AMapComponentCard(
                 }
             }
 
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
+            val displayLocale = AppLocaleManager.displayLocale(LocalContext.current)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1172,9 +1210,17 @@ fun AMapComponentCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val normalizedStart = when {
+                            data.startName == "当前定位" && !isZh -> "Current Location"
+                            data.startName.equals("Current Location", ignoreCase = true) && isZh -> "当前定位"
+                            else -> data.startName
+                        }
                         Text(
-                            text = if (data.startName.isNotBlank() && data.startName != "我的位置") {
-                                "${data.startName} → ${data.endName}"
+                            text = if (normalizedStart.isNotBlank() &&
+                                !normalizedStart.equals("我的位置", ignoreCase = true) &&
+                                !normalizedStart.equals("My Location", ignoreCase = true)
+                            ) {
+                                "$normalizedStart → ${data.endName}"
                             } else {
                                 data.endName
                             },
@@ -1200,14 +1246,14 @@ fun AMapComponentCard(
                             onClick = onEdit,
                             modifier = Modifier.size(26.dp)
                         ) {
-                            Icon(Icons.Default.Edit, "编辑路线", modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Edit, if (isZh) "编辑路线" else "Edit route", modifier = Modifier.size(15.dp))
                         }
                     }
                     IconButton(
                         onClick = onRemove,
                         modifier = Modifier.size(26.dp)
                     ) {
-                        Icon(Icons.Default.Close, "删除组件", modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.Close, if (isZh) "删除组件" else "Remove", modifier = Modifier.size(15.dp))
                     }
                 }
 
@@ -1281,8 +1327,8 @@ fun AMapComponentCard(
                         routeActions.onCreateDepartureReminder != null &&
                         !reminderCreated
                     if (canOfferReminder && suggestedDepartureMillis != null) {
-                        val depTimeStr = remember(suggestedDepartureMillis) {
-                            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(suggestedDepartureMillis))
+                        val depTimeStr = remember(suggestedDepartureMillis, displayLocale) {
+                            SimpleDateFormat("HH:mm", displayLocale).format(Date(suggestedDepartureMillis))
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -1290,11 +1336,17 @@ fun AMapComponentCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
-                                    val etaLabel = AMapRouteSupport.formatDurationShort(liveDurationSec) ?: "预估行程"
+                                    val etaLabel = AMapRouteSupport.formatDurationShort(liveDurationSec)
+                                        ?: if (isZh) "预估行程" else "Est. trip"
+                                    val label = if (isZh) {
+                                        "准备出发前往${data.endName} ($etaLabel)"
+                                    } else {
+                                        "Leave for ${data.endName} ($etaLabel)"
+                                    }
                                     routeActions.onCreateDepartureReminder?.invoke(
                                         taskId,
                                         suggestedDepartureMillis,
-                                        "准备出发前往${data.endName} ($etaLabel)"
+                                        label
                                     )
                                     reminderCreated = true
                                 }
@@ -1311,7 +1363,7 @@ fun AMapComponentCard(
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = "设${depTimeStr}出发提醒",
+                                    text = if (isZh) "设${depTimeStr}出发提醒" else "Remind $depTimeStr",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
@@ -1320,7 +1372,7 @@ fun AMapComponentCard(
                         }
                     } else if (reminderCreated) {
                         Text(
-                            text = "已设出发提醒",
+                            text = if (isZh) "已设出发提醒" else "Reminder Set",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -1329,7 +1381,7 @@ fun AMapComponentCard(
                     }
 
                     Text(
-                        text = "点击导航",
+                        text = if (isZh) "点击导航" else "Navigate",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Medium
@@ -1352,6 +1404,7 @@ fun FileComponentCard(
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val isImage = remember(data.fileName, data.mimeType) {
         data.mimeType.startsWith("image/") ||
             data.fileName.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("jpg", "jpeg", "png", "webp")
@@ -1373,16 +1426,20 @@ fun FileComponentCard(
         }
     }
 
-    val storageTag = if (data.isManagedCopy) "本地托管" else "外部链接"
+    val storageTag = if (data.isManagedCopy) {
+        if (isZh) "本地托管" else "Managed"
+    } else {
+        if (isZh) "外部链接" else "Linked"
+    }
     val secondaryLine = buildString {
         append(formatFileSize(data.fileSize))
         append(" · ")
         if (!isAccessible) {
-            append("源文件已失效")
+            append(if (isZh) "源文件已失效" else "Source unavailable")
         } else {
             append(storageTag)
             if (!data.displayAlias.isNullOrBlank() && data.displayAlias != data.fileName) {
-                append(" · 原名: ${data.fileName}")
+                append(if (isZh) " · 原名: ${data.fileName}" else " · Orig: ${data.fileName}")
             }
         }
     }
@@ -1441,15 +1498,15 @@ fun FileComponentCard(
                     onClick = { shareFileAttachment(context, data) },
                     modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(Icons.Default.Share, "分享", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Share, if (isZh) "分享" else "Share", modifier = Modifier.size(16.dp))
                 }
                 if (onRename != null) {
                     IconButton(onClick = onRename, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Edit, "修改名称", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, if (isZh) "修改名称" else "Rename", modifier = Modifier.size(16.dp))
                     }
                 }
                 IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, "删除", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, if (isZh) "删除" else "Remove", modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(4.dp))
             }
@@ -1495,7 +1552,9 @@ fun FileComponentCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (!isAccessible && onRelink != null) "$secondaryLine · 点击重连" else secondaryLine,
+                        text = if (!isAccessible && onRelink != null) {
+                            "$secondaryLine · ${if (isZh) "点击重连" else "Tap to relink"}"
+                        } else secondaryLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isAccessible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                         maxLines = 1,
@@ -1506,7 +1565,7 @@ fun FileComponentCard(
                     IconButton(onClick = onRelink, modifier = Modifier.size(30.dp)) {
                         Icon(
                             Icons.Default.Link,
-                            contentDescription = "重连文件",
+                            contentDescription = if (isZh) "重连文件" else "Relink file",
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1516,16 +1575,16 @@ fun FileComponentCard(
                         onClick = { shareFileAttachment(context, data) },
                         modifier = Modifier.size(30.dp)
                     ) {
-                        Icon(Icons.Default.Share, "分享", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Share, if (isZh) "分享" else "Share", modifier = Modifier.size(16.dp))
                     }
                 }
                 if (onRename != null) {
                     IconButton(onClick = onRename, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Edit, "修改名称", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, if (isZh) "修改名称" else "Rename", modifier = Modifier.size(16.dp))
                     }
                 }
                 IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Close, "删除", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, if (isZh) "删除" else "Remove", modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -1555,21 +1614,22 @@ fun UnknownComponentCard(
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
+            val isZhUnknown = AppLocaleManager.isChinese(LocalContext.current)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "暂不支持的扩展组件",
+                    text = if (isZhUnknown) "暂不支持的扩展组件" else "Unsupported Component",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "类型标识: ${data.rawType}",
+                    text = if (isZhUnknown) "类型标识: ${data.rawType}" else "Type ID: ${data.rawType}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline
                 )
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "移除", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = if (isZhUnknown) "移除" else "Remove", modifier = Modifier.size(16.dp))
             }
         }
     }

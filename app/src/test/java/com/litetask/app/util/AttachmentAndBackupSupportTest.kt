@@ -10,9 +10,11 @@ import com.litetask.app.data.model.TaskComponent
 import com.litetask.app.data.model.TaskComponentEntity
 import com.litetask.app.data.model.TaskComponentRegistry
 import com.litetask.app.data.model.TaskType
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -23,6 +25,16 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class AttachmentAndBackupSupportTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     private val gson = Gson()
 

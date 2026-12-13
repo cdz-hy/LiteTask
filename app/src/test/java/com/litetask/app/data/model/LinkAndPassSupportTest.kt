@@ -1,13 +1,26 @@
 package com.litetask.app.data.model
 
 import com.litetask.app.data.ai.AiTaskComponentParser
+import com.litetask.app.util.AppLocaleManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class LinkAndPassSupportTest {
+
+    @Before
+    fun setUpLocale() {
+        AppLocaleManager.setTestLanguageOverride(AppLocaleManager.MODE_ZH)
+    }
+
+    @After
+    fun tearDownLocale() {
+        AppLocaleManager.setTestLanguageOverride(null)
+    }
 
     @Test
     fun extractLinkFromSharedText_stripsShareCopyNoiseAndDetectsBrand() {

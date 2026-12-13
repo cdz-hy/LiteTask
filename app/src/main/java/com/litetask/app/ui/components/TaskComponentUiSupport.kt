@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.util.AppLocaleManager
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -200,7 +202,11 @@ fun openAMapNavigation(context: Context, data: AMapRouteData) {
             // 未安装或无法处理该 Scheme，自动尝试下一个降级方案
         }
     }
-    Toast.makeText(context, "未找到可用的地图导航应用或浏览器", Toast.LENGTH_SHORT).show()
+    Toast.makeText(
+        context,
+        if (AppLocaleManager.isChinese(context)) "未找到可用的地图导航应用或浏览器" else "No navigation app or browser found",
+        Toast.LENGTH_SHORT
+    ).show()
 }
 
 /**
@@ -208,7 +214,11 @@ fun openAMapNavigation(context: Context, data: AMapRouteData) {
  */
 fun openFileAttachment(context: Context, data: FileAttachmentData) {
     if (!com.litetask.app.util.AttachmentStorageHelper.isFileAccessible(context, data)) {
-        Toast.makeText(context, "源文件已失效，请点击附件卡片进行重连", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            if (AppLocaleManager.isChinese(context)) "源文件已失效，请点击附件卡片进行重连" else "Source file unavailable; tap the attachment card to relink",
+            Toast.LENGTH_SHORT
+        ).show()
         return
     }
     com.litetask.app.util.AttachmentStorageHelper.openFileExternally(context, data)
@@ -225,7 +235,7 @@ fun copyToClipboard(
     context: Context,
     label: String,
     text: String,
-    toastMessage: String = "已复制到剪贴板：$text"
+    toastMessage: String = if (AppLocaleManager.isChinese(context)) "已复制到剪贴板：$text" else "Copied to clipboard: $text"
 ) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
@@ -235,7 +245,7 @@ fun copyToClipboard(
 fun openLinkBookmark(context: Context, data: LinkBookmarkData) {
     val normalized = LinkAndPassSupport.normalizeLaunchUrl(data.url)
     if (normalized.isBlank()) {
-        Toast.makeText(context, "链接地址无效", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (AppLocaleManager.isChinese(context)) "链接地址无效" else "Invalid URL", Toast.LENGTH_SHORT).show()
         return
     }
     try {
@@ -244,7 +254,11 @@ fun openLinkBookmark(context: Context, data: LinkBookmarkData) {
         }
         context.startActivity(intent)
     } catch (_: Exception) {
-        Toast.makeText(context, "未找到可打开该链接的应用或浏览器", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            if (AppLocaleManager.isChinese(context)) "未找到可打开该链接的应用或浏览器" else "No app or browser found to open this link",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }
 
@@ -260,11 +274,20 @@ fun executeTaskComponentPrimaryAction(context: Context, component: TaskComponent
             context = context,
             label = component.data.title,
             text = component.data.primaryCode,
-            toastMessage = "已复制${LinkAndPassSupport.AccessPassType.fromCode(component.data.passType).label}：${component.data.primaryCode}"
+            toastMessage = if (AppLocaleManager.isChinese(context)) {
+                "已复制${LinkAndPassSupport.AccessPassType.fromCode(component.data.passType).label}：${component.data.primaryCode}"
+            } else {
+                "Copied ${LinkAndPassSupport.AccessPassType.fromCode(component.data.passType).label}: ${component.data.primaryCode}"
+            }
         )
         is TaskComponent.RecurrenceComponent -> {
             val summary = com.litetask.app.data.model.RecurrenceEngine.formatRuleSummary(component.data)
-            Toast.makeText(context, "周期重复：$summary（完成后自动生成下期）", Toast.LENGTH_SHORT).show()
+            val msg = if (AppLocaleManager.isChinese(context)) {
+                "周期重复：$summary（完成后自动生成下期）"
+            } else {
+                "Repeats $summary (next generated on completion)"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
         is TaskComponent.VoiceNoteComponent -> {
             com.litetask.app.util.VoiceNotePlayerManager.togglePlayPause(
@@ -274,7 +297,11 @@ fun executeTaskComponentPrimaryAction(context: Context, component: TaskComponent
             )
         }
         is TaskComponent.UnknownComponent -> {
-            Toast.makeText(context, "当前版本暂不支持该组件", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (AppLocaleManager.isChinese(context)) "当前版本暂不支持该组件" else "This component is not supported in this version",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 }
@@ -360,7 +387,9 @@ fun TaskComponentPreviewChipsRow(
                     .clickable { expanded = !expanded }
             ) {
                 Text(
-                    text = if (expanded) "收起" else "+$overflowCount",
+                    text = if (expanded) {
+                        if (AppLocaleManager.isChinese(LocalContext.current)) "收起" else "Less"
+                    } else "+$overflowCount",
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,

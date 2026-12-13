@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.CalendarSyncHelper
 import com.litetask.app.util.CalendarSyncPreferencesStore
 import com.litetask.app.util.CalendarSyncPrefsState
@@ -106,9 +107,14 @@ fun rememberCalendarPermissionRequester(
         if (readGranted && writeGranted) {
             pendingAction?.invoke()
         } else {
+            val denialMsg = if (AppLocaleManager.isChinese(context)) {
+                "需要系统日历读写权限才能使用双向同步功能"
+            } else {
+                "Calendar read/write permission is required for two-way sync"
+            }
             onDenied?.invoke() ?: Toast.makeText(
                 context,
-                "需要系统日历读写权限才能使用双向同步功能",
+                denialMsg,
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -190,6 +196,7 @@ fun CalendarSyncSettingsPanel(
     onScheduleAdviceUseCalendarChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     var calendarDropdownExpanded by remember { mutableStateOf(false) }
 
     Column(
@@ -224,15 +231,21 @@ fun CalendarSyncSettingsPanel(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = if (state.hasCalendarPermission) "日历读写权限已就绪" else "尚未授予系统日历读写权限",
+                            text = if (state.hasCalendarPermission) {
+                                if (isZh) "日历读写权限已就绪" else "Calendar access ready"
+                            } else {
+                                if (isZh) "尚未授予系统日历读写权限" else "Calendar access not granted"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (state.hasCalendarPermission) {
-                                "可正常推送任务、选择目标日历及读取外部日程"
+                                if (isZh) "可正常推送任务、选择目标日历及读取外部日程"
+                                else "Ready to push tasks, pick target calendar, and import events"
                             } else {
-                                "需授权后方可执行系统日历双向同步与账户选择"
+                                if (isZh) "需授权后方可执行系统日历双向同步与账户选择"
+                                else "Grant permission to enable two-way calendar sync and selection"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -241,7 +254,7 @@ fun CalendarSyncSettingsPanel(
                 }
                 if (!state.hasCalendarPermission) {
                     TextButton(onClick = onRequestCalendarPermission) {
-                        Text("去授权")
+                        Text(if (isZh) "去授权" else "Grant")
                     }
                 } else {
                     TextButton(
@@ -252,21 +265,23 @@ fun CalendarSyncSettingsPanel(
                             context.startActivity(intent)
                         }
                     ) {
-                        Text("权限详情")
+                        Text(if (isZh) "权限详情" else "Details")
                     }
                 }
             }
         }
 
         // 目标写入系统日历选择器
-        val selectedCalendarLabel = remember(state.targetCalendarId, state.targetCalendarName, state.writableCalendars) {
+        val autoCalSummary = if (isZh) "自动选择主日历（无账户则新建 LiteTask）" else "Auto primary calendar (create LiteTask if none)"
+        val savedSuffix = if (isZh) "已保存" else "Saved"
+        val selectedCalendarLabel = remember(state.targetCalendarId, state.targetCalendarName, state.writableCalendars, isZh) {
             if (state.targetCalendarId <= 0L) {
-                "自动选择主日历（无账户则新建 LiteTask）"
+                autoCalSummary
             } else {
                 state.writableCalendars.firstOrNull { it.id == state.targetCalendarId }?.let { cal ->
                     "${cal.displayName} (${cal.accountName})"
-                } ?: state.targetCalendarName.takeIf { it.isNotBlank() }?.let { "$it (已保存)" }
-                    ?: "自动选择主日历（无账户则新建 LiteTask）"
+                } ?: state.targetCalendarName.takeIf { it.isNotBlank() }?.let { "$it ($savedSuffix)" }
+                    ?: autoCalSummary
             }
         }
 
@@ -290,7 +305,7 @@ fun CalendarSyncSettingsPanel(
                     value = selectedCalendarLabel,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("推送目标系统日历") },
+                    label = { Text(if (isZh) "推送目标系统日历" else "Target System Calendar") },
                     leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = calendarDropdownExpanded) },
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
@@ -306,9 +321,13 @@ fun CalendarSyncSettingsPanel(
                     DropdownMenuItem(
                         text = {
                             Column {
-                                Text("自动选择主日历", fontWeight = FontWeight.Medium)
                                 Text(
-                                    "优先系统主日历，无可用账户时自动创建 LiteTask 本地日历",
+                                    if (isZh) "自动选择主日历" else "Auto Primary Calendar",
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    if (isZh) "优先系统主日历，无可用账户时自动创建 LiteTask 本地日历"
+                                    else "Use primary system calendar, or create local LiteTask calendar if none",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -325,8 +344,8 @@ fun CalendarSyncSettingsPanel(
                         state.writableCalendars.forEach { cal ->
                             val subtitle = buildString {
                                 append(cal.accountName)
-                                if (cal.isPrimary) append(" · 主日历")
-                                if (cal.isLocalLiteTask) append(" · 本地创建")
+                                if (cal.isPrimary) append(if (isZh) " · 主日历" else " · Primary")
+                                if (cal.isLocalLiteTask) append(if (isZh) " · 本地创建" else " · Local")
                             }
                             DropdownMenuItem(
                                 text = {
@@ -358,7 +377,10 @@ fun CalendarSyncSettingsPanel(
                     }
                 }
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = "刷新系统日历列表")
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = if (isZh) "刷新系统日历列表" else "Refresh system calendars"
+                )
             }
         }
 
@@ -366,40 +388,44 @@ fun CalendarSyncSettingsPanel(
 
         CalendarSwitchRow(
             icon = Icons.Default.AutoMode,
-            title = "任务变更时自动同步到系统日历",
-            description = "新建、修改、完成或删除任务时自动更新系统日历事件（需已授予日历权限）",
+            title = if (isZh) "任务变更时自动同步到系统日历" else "Auto-push task changes to Calendar",
+            description = if (isZh) "新建、修改、完成或删除任务时自动更新系统日历事件（需已授予日历权限）"
+            else "Automatically update system calendar when creating, editing, completing, or deleting tasks",
             checked = state.autoPushEnabled,
             onCheckedChange = onAutoPushChange
         )
 
         CalendarSwitchRow(
             icon = Icons.Default.NotificationsActive,
-            title = "同步任务提醒时间",
-            description = "导出日历文件或同步到手机日历时附带提醒；从外部导入日程时自动设置软件内闹钟提醒",
+            title = if (isZh) "同步任务提醒时间" else "Sync task reminders",
+            description = if (isZh) "导出日历文件或同步到手机日历时附带提醒；从外部导入日程时自动设置软件内闹钟提醒"
+            else "Include alarms on push/export and create in-app reminders when importing events",
             checked = state.syncReminders,
             onCheckedChange = onSyncRemindersChange
         )
 
         CalendarSwitchRow(
             icon = Icons.Default.DoneAll,
-            title = "同步手机日历时包含已完成 / 已过期任务",
-            description = "关闭后只把进行中的任务同步到手机日历；已同步的任务完成时仍会自动加上 [已完成] 标记",
+            title = if (isZh) "同步手机日历时包含已完成 / 已过期任务" else "Include completed/overdue tasks on push",
+            description = if (isZh) "关闭后只把进行中的任务同步到手机日历；已同步的任务完成时仍会自动加上 [已完成] 标记"
+            else "When off, only active tasks are pushed; synced events still update to [Done] when completed",
             checked = state.pushIncludeDone,
             onCheckedChange = onPushIncludeDoneChange
         )
 
         CalendarSwitchRow(
             icon = Icons.Default.EventNote,
-            title = "导出日历文件时包含已完成 / 已过期任务",
-            description = "关闭后只导出当前还在进行中的任务日程",
+            title = if (isZh) "导出日历文件时包含已完成 / 已过期任务" else "Include completed/overdue tasks in .ics export",
+            description = if (isZh) "关闭后只导出当前还在进行中的任务日程" else "When off, export only ongoing active tasks",
             checked = state.icsExportIncludeDone,
             onCheckedChange = onIcsExportIncludeDoneChange
         )
 
         CalendarSwitchRow(
             icon = Icons.Default.AutoAwesome,
-            title = "智能规划读取系统日历忙碌时段",
-            description = "生成每日日程建议时结合手机日历日程避开时间冲突（需先授予日历权限）",
+            title = if (isZh) "智能规划读取系统日历忙碌时段" else "Use system calendar for Daily Schedule Advice",
+            description = if (isZh) "生成每日日程建议时结合手机日历日程避开时间冲突（需先授予日历权限）"
+            else "Check device calendar busy blocks to avoid conflicts in daily advice",
             checked = state.scheduleAdviceUseCalendar,
             onCheckedChange = onScheduleAdviceUseCalendarChange
         )
@@ -418,12 +444,13 @@ fun CalendarSyncSettingsPanel(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "系统日历导入范围",
+                        text = if (isZh) "系统日历导入范围" else "Calendar Import Range",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "从系统日历读取并导入未来指定天数内的外部日程",
+                        text = if (isZh) "从系统日历读取并导入未来指定天数内的外部日程"
+                        else "Import external calendar events for the upcoming N days",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -438,7 +465,12 @@ fun CalendarSyncSettingsPanel(
                     FilterChip(
                         selected = state.pullDaysAhead == days,
                         onClick = { onPullDaysAheadChange(days) },
-                        label = { Text("${days}天", style = MaterialTheme.typography.labelMedium) },
+                        label = {
+                            Text(
+                                if (isZh) "${days}天" else "${days}d",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -457,12 +489,12 @@ fun CalendarSyncSettingsPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "上次推送：${formatSyncTime(state.lastPushAt)}",
+                    text = if (isZh) "上次推送：${formatSyncTime(state.lastPushAt)}" else "Last push: ${formatSyncTime(state.lastPushAt)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "上次导入：${formatSyncTime(state.lastPullAt)}",
+                    text = if (isZh) "上次导入：${formatSyncTime(state.lastPullAt)}" else "Last import: ${formatSyncTime(state.lastPullAt)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -474,7 +506,7 @@ fun CalendarSyncSettingsPanel(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("同步说明与规则")
+                Text(if (isZh) "同步说明与规则" else "Sync Guide")
             }
         }
     }
@@ -535,6 +567,7 @@ private fun CalendarSwitchRow(
 fun CalendarSyncGuideDialog(
     onDismiss: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese()
     val scrollState = rememberScrollState()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -547,7 +580,7 @@ fun CalendarSyncGuideDialog(
         },
         title = {
             Text(
-                text = "日历导出与同步使用说明",
+                text = if (isZh) "日历导出与同步使用说明" else "Calendar Sync & Export Guide",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -559,41 +592,66 @@ fun CalendarSyncGuideDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 GuideSectionBlock(
-                    title = "1. 通用日历文件导出与导入",
-                    items = listOf(
-                        "• 导出给其他日历：把任务标题、备注、子任务打勾进度、分类、起止时间和提醒时间打包成通用日历文件（后缀 .ics），可直接在苹果日历、Google 日历、Outlook 等日历软件里打开导入。",
-                        "• 从其他日历导入：导入外部日历文件时，系统会自动识别全天日程、跨时区时间和提前提醒设置，并按名称匹配分类及设置软件内提醒闹钟。",
-                        "• 控制导出范围：可在下方开关中选择导出全部任务，或只导出还在进行中的任务。"
-                    )
+                    title = if (isZh) "1. 通用日历文件导出与导入" else "1. .ics File Export & Import",
+                    items = if (isZh) {
+                        listOf(
+                            "• 导出给其他日历：把任务标题、备注、子任务打勾进度、分类、起止时间和提醒时间打包成通用日历文件（后缀 .ics），可直接在苹果日历、Google 日历、Outlook 等日历软件里打开导入。",
+                            "• 从其他日历导入：导入外部日历文件时，系统会自动识别全天日程、跨时区时间和提前提醒设置，并按名称匹配分类及设置软件内提醒闹钟。",
+                            "• 控制导出范围：可在下方开关中选择导出全部任务，或只导出还在进行中的任务。"
+                        )
+                    } else {
+                        listOf(
+                            "• Export: Package task titles, descriptions, subtask progress, categories, times, and reminders into standard .ics files for Apple Calendar, Google Calendar, or Outlook.",
+                            "• Import: Automatically parses all-day events, timezone offsets, reminder triggers, and maps categories while scheduling alarms.",
+                            "• Scope: Toggle whether to include completed/overdue tasks below."
+                        )
+                    }
                 )
 
                 HorizontalDivider()
 
                 GuideSectionBlock(
-                    title = "2. 手机系统日历双向同步",
-                    items = listOf(
-                        "• 选择写入的日历：支持自选同步到手机里的哪个日历账户；如果设备里还没有可用日历，软件会自动新建一个名为「LiteTask」的本地日历。",
-                        "• 更新不会产生重复项：已推送到手机日历的任务，下次修改时间、标题或设为完成后再同步时，会直接更新手机日历里原来的那条日程，不会越传越多；已完成任务会自动加上 [已完成] 标记。",
-                        "• 从手机日历读回日程：会读取未来 7/14/30/90 天内手机日历里的外部日程安排（包含每天或每周重复的日程实例），并自动过滤原本就是由 LiteTask 传过去的事件。",
-                        "• 自动防止重复导入：无论从日历文件还是手机日历导入，只要软件里已经有同名且开始时间相差不到 1 分钟的任务，就会自动跳过。"
-                    )
+                    title = if (isZh) "2. 手机系统日历双向同步" else "2. System Calendar Two-Way Sync",
+                    items = if (isZh) {
+                        listOf(
+                            "• 选择写入的日历：支持自选同步到手机里的哪个日历账户；如果设备里还没有可用日历，软件会自动新建一个名为「LiteTask」的本地日历。",
+                            "• 更新不会产生重复项：已推送到手机日历的任务，下次修改时间、标题或设为完成后再同步时，会直接更新手机日历里原来的那条日程，不会越传越多；已完成任务会自动加上 [已完成] 标记。",
+                            "• 从手机日历读回日程：会读取未来 7/14/30/90 天内手机日历里的外部日程安排（包含每天或每周重复的日程实例），并自动过滤原本就是由 LiteTask 传过去的事件。",
+                            "• 自动防止重复导入：无论从日历文件还是手机日历导入，只要软件里已经有同名且开始时间相差不到 1 分钟的任务，就会自动跳过。"
+                        )
+                    } else {
+                        listOf(
+                            "• Target Account: Choose any writable device calendar; if none exist, LiteTask creates a local 'LiteTask' calendar.",
+                            "• Duplicate-Free Updates: Pushing updates existing calendar events instead of duplicating them, marking finished tasks [Done].",
+                            "• Pull External Events: Imports upcoming events within 7/14/30/90 days while filtering out LiteTask's own synced events.",
+                            "• Smart Deduplication: Tasks matching both title and start time within 1 minute are skipped automatically."
+                        )
+                    }
                 )
 
                 HorizontalDivider()
 
                 GuideSectionBlock(
-                    title = "3. 隐私权限与手机系统设置提示",
-                    items = listOf(
-                        "• 本地直传隐私安全：日历读取和写入权限只用于在您手机本地的 LiteTask 与系统日历之间交换日程，不会把日历内容上传到外部服务器。",
-                        "• 手机日历里没看到日程怎么办：若使用的是自动新建的「LiteTask」本地日历，请打开手机自带日历的「日历账户 / 显示管理」，勾选开启「LiteTask」日历的显示开关。",
-                        "• 跨设备同步建议：在小米、OPPO、vivo、华为等系统上，请确保权限管理里已允许 LiteTask「读写日历」；若希望日程随系统账号同步到其他设备，请在下方把目标日历选成您已经开启云同步的系统日历。"
-                    )
+                    title = if (isZh) "3. 隐私权限与手机系统设置提示" else "3. Privacy & Device Tips",
+                    items = if (isZh) {
+                        listOf(
+                            "• 本地直传隐私安全：日历读取和写入权限只用于在您手机本地的 LiteTask 与系统日历之间交换日程，不会把日历内容上传到外部服务器。",
+                            "• 手机日历里没看到日程怎么办：若使用的是自动新建的「LiteTask」本地日历，请打开手机自带日历的「日历账户 / 显示管理」，勾选开启「LiteTask」日历的显示开关。",
+                            "• 跨设备同步建议：在小米、OPPO、vivo、华为等系统上，请确保权限管理里已允许 LiteTask「读写日历」；若希望日程随系统账号同步到其他设备，请在下方把目标日历选成您已经开启云同步的系统日历。"
+                        )
+                    } else {
+                        listOf(
+                            "• On-device Privacy: Calendar sync happens strictly between LiteTask and your local Android Calendar Provider.",
+                            "• Calendar Not Visible? If using the local 'LiteTask' calendar, enable its visibility in your Calendar app's account settings.",
+                            "• Cloud Sync: Select a cloud-synced Google/system calendar account if you want pushed tasks synced across devices."
+                        )
+                    }
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("我已了解")
+                Text(if (isZh) "我已了解" else "Got It")
             }
         }
     )
@@ -622,7 +680,10 @@ private fun GuideSectionBlock(
     }
 }
 
-fun formatSyncTime(timestamp: Long): String {
-    if (timestamp <= 0L) return "尚未记录"
-    return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+fun formatSyncTime(
+    timestamp: Long,
+    isZh: Boolean = AppLocaleManager.isChinese()
+): String {
+    if (timestamp <= 0L) return if (isZh) "尚未记录" else "Never"
+    return SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(timestamp))
 }

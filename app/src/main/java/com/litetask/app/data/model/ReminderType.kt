@@ -67,27 +67,50 @@ data class ReminderConfig(
     }
 
     /**
-     * 生成提醒标签
+     * 生成提醒标签（随当前应用语言返回中文或英文）
      */
-    fun generateLabel(): String {
-        return when (type) {
-            ReminderType.NONE -> ""
-            ReminderType.AT_START -> "任务开始"
-            ReminderType.BEFORE_START_1H -> "开始前1小时"
-            ReminderType.BEFORE_START_1D -> "开始前1天"
-            ReminderType.BEFORE_END_1H -> "截止前1小时"
-            ReminderType.BEFORE_END_1D -> "截止前1天"
-            ReminderType.CUSTOM -> {
-                val unitStr = when (customUnit) {
-                    ReminderTimeUnit.MINUTES -> "分钟"
-                    ReminderTimeUnit.HOURS -> "小时"
-                    ReminderTimeUnit.DAYS -> "天"
+    fun generateLabel(isChinese: Boolean = com.litetask.app.util.AppLocaleManager.isChinese()): String {
+        return if (isChinese) {
+            when (type) {
+                ReminderType.NONE -> ""
+                ReminderType.AT_START -> "任务开始"
+                ReminderType.BEFORE_START_1H -> "开始前1小时"
+                ReminderType.BEFORE_START_1D -> "开始前1天"
+                ReminderType.BEFORE_END_1H -> "截止前1小时"
+                ReminderType.BEFORE_END_1D -> "截止前1天"
+                ReminderType.CUSTOM -> {
+                    val unitStr = when (customUnit) {
+                        ReminderTimeUnit.MINUTES -> "分钟"
+                        ReminderTimeUnit.HOURS -> "小时"
+                        ReminderTimeUnit.DAYS -> "天"
+                    }
+                    val baseStr = when (customBase) {
+                        ReminderBaseTime.BEFORE_START -> "开始前"
+                        ReminderBaseTime.BEFORE_END -> "截止前"
+                    }
+                    "$baseStr$customValue$unitStr"
                 }
-                val baseStr = when (customBase) {
-                    ReminderBaseTime.BEFORE_START -> "开始前"
-                    ReminderBaseTime.BEFORE_END -> "截止前"
+            }
+        } else {
+            when (type) {
+                ReminderType.NONE -> ""
+                ReminderType.AT_START -> "At start"
+                ReminderType.BEFORE_START_1H -> "1h before start"
+                ReminderType.BEFORE_START_1D -> "1d before start"
+                ReminderType.BEFORE_END_1H -> "1h before end"
+                ReminderType.BEFORE_END_1D -> "1d before end"
+                ReminderType.CUSTOM -> {
+                    val unitStr = when (customUnit) {
+                        ReminderTimeUnit.MINUTES -> "m"
+                        ReminderTimeUnit.HOURS -> "h"
+                        ReminderTimeUnit.DAYS -> "d"
+                    }
+                    val baseStr = when (customBase) {
+                        ReminderBaseTime.BEFORE_START -> "before start"
+                        ReminderBaseTime.BEFORE_END -> "before end"
+                    }
+                    "$customValue$unitStr $baseStr"
                 }
-                "$baseStr$customValue$unitStr"
             }
         }
     }

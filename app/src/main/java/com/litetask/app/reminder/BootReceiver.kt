@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.litetask.app.data.local.AppDatabase
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,12 +76,13 @@ class BootReceiver : BroadcastReceiver() {
             val task = taskDetail.task
             val category = taskDetail.category
             
+            val isZh = AppLocaleManager.isChinese(context)
             // 使用带任务信息的方法注册，确保触发时能直接显示通知
             val success = scheduler.scheduleReminderWithTaskInfo(
                 reminder = reminder,
                 taskTitle = task.title,
                 taskType = task.type.name,
-                categoryName = category?.name,
+                categoryName = category?.displayName(isZh),
                 categoryColor = category?.colorHex
             )
             

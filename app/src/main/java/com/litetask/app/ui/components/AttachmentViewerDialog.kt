@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.litetask.app.data.model.FileAttachmentData
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.AttachmentContentReader
 import com.litetask.app.util.AttachmentContentReader.AttachmentPreviewType
 import com.litetask.app.util.AttachmentStorageHelper
@@ -61,6 +62,7 @@ fun AttachmentViewerDialog(
     onRequestRelink: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val isZh = AppLocaleManager.isChinese(context)
     val previewType = remember(data.fileName, data.mimeType) {
         AttachmentContentReader.detectPreviewType(data)
     }
@@ -143,9 +145,13 @@ fun AttachmentViewerDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val storageLabel = if (data.isManagedCopy) "本地托管" else "外部引用"
+                        val storageLabel = if (data.isManagedCopy) {
+                            if (isZh) "本地托管" else "Local Copy"
+                        } else {
+                            if (isZh) "外部引用" else "Linked"
+                        }
                         val pageLabel = if (previewType == AttachmentPreviewType.PDF && pdfPageCount > 0) {
-                            " · 第 ${pdfPageIndex + 1}/$pdfPageCount 页"
+                            if (isZh) " · 第 ${pdfPageIndex + 1}/$pdfPageCount 页" else " · Page ${pdfPageIndex + 1}/$pdfPageCount"
                         } else ""
                         Text(
                             text = "${formatFileSize(data.fileSize)} · $storageLabel$pageLabel",
@@ -158,19 +164,19 @@ fun AttachmentViewerDialog(
 
                     if (onRequestRename != null) {
                         IconButton(onClick = onRequestRename) {
-                            Icon(Icons.Default.Edit, contentDescription = "修改备注名")
+                            Icon(Icons.Default.Edit, contentDescription = if (isZh) "修改备注名" else "Rename")
                         }
                     }
                     if (isAccessible) {
                         IconButton(onClick = { shareFileAttachment(context, data) }) {
-                            Icon(Icons.Default.Share, contentDescription = "分享")
+                            Icon(Icons.Default.Share, contentDescription = if (isZh) "分享" else "Share")
                         }
                         IconButton(onClick = { openFileAttachment(context, data) }) {
-                            Icon(Icons.Default.OpenInNew, contentDescription = "外部应用打开")
+                            Icon(Icons.Default.OpenInNew, contentDescription = if (isZh) "外部应用打开" else "Open Externally")
                         }
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                        Icon(Icons.Default.Close, contentDescription = if (isZh) "关闭" else "Close")
                     }
                 }
 
@@ -197,12 +203,12 @@ fun AttachmentViewerDialog(
                                     modifier = Modifier.size(48.dp)
                                 )
                                 Text(
-                                    text = "源文件已移动或系统授权已失效",
+                                    text = if (isZh) "源文件已移动或系统授权已失效" else "Source file moved or access expired",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = "文件名: ${data.fileName}",
+                                    text = if (isZh) "文件名: ${data.fileName}" else "File: ${data.fileName}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -210,7 +216,7 @@ fun AttachmentViewerDialog(
                                     Button(onClick = onRequestRelink) {
                                         Icon(Icons.Default.Link, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("重新选择文件关联")
+                                        Text(if (isZh) "重新选择文件关联" else "Relink File")
                                     }
                                 }
                             }
@@ -245,7 +251,7 @@ fun AttachmentViewerDialog(
                                     if (bmp != null) {
                                         ZoomableBitmapViewer(
                                             bitmap = bmp,
-                                            contentDescription = "PDF 第 ${pdfPageIndex + 1} 页"
+                                            contentDescription = if (isZh) "PDF 第 ${pdfPageIndex + 1} 页" else "PDF page ${pdfPageIndex + 1}"
                                         )
                                     } else if (isLoading) {
                                         CircularProgressIndicator(color = Color.White)
@@ -267,17 +273,17 @@ fun AttachmentViewerDialog(
                                                 enabled = pdfPageIndex > 0
                                             ) {
                                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                                                Text("上一页")
+                                                Text(if (isZh) "上一页" else "Prev")
                                             }
                                             Text(
-                                                text = "第 ${pdfPageIndex + 1} / $pdfPageCount 页",
+                                                text = if (isZh) "第 ${pdfPageIndex + 1} / $pdfPageCount 页" else "Page ${pdfPageIndex + 1} / $pdfPageCount",
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                             TextButton(
                                                 onClick = { if (pdfPageIndex < pdfPageCount - 1) pdfPageIndex++ },
                                                 enabled = pdfPageIndex < pdfPageCount - 1
                                             ) {
-                                                Text("下一页")
+                                                Text(if (isZh) "下一页" else "Next")
                                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                                             }
                                         }
@@ -297,7 +303,7 @@ fun AttachmentViewerDialog(
                                 ) {
                                     if (preview.content.isBlank()) {
                                         Text(
-                                            text = "（文件内容为空）",
+                                            text = if (isZh) "（文件内容为空）" else "(File is empty)",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -320,7 +326,7 @@ fun AttachmentViewerDialog(
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "文件较长，已截取前段预览，完整内容可点击右上角用外部应用打开。",
+                                                text = if (isZh) "文件较长，已截取前段预览，完整内容可点击右上角用外部应用打开。" else "Long file truncated for preview. Use the top-right button to open externally.",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.padding(10.dp)
@@ -419,18 +425,27 @@ private fun FallbackExternalOpenView(data: FileAttachmentData) {
         )
         if (data.effectiveDisplayName() != data.fileName) {
             Text(
-                text = "原文件名: ${data.fileName}",
+                text = if (AppLocaleManager.isChinese(context)) "原文件名: ${data.fileName}" else "Original name: ${data.fileName}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        val isZhFallback = AppLocaleManager.isChinese(context)
         Text(
-            text = "类型: ${data.mimeType.ifBlank { "未知" }} · ${formatFileSize(data.fileSize)}",
+            text = if (isZhFallback) {
+                "类型: ${data.mimeType.ifBlank { "未知" }} · ${formatFileSize(data.fileSize)}"
+            } else {
+                "Type: ${data.mimeType.ifBlank { "Unknown" }} · ${formatFileSize(data.fileSize)}"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "此格式暂不支持应用内直接渲染，可调用系统关联应用查看或分享给他人。",
+            text = if (isZhFallback) {
+                "此格式暂不支持应用内直接渲染，可调用系统关联应用查看或分享给他人。"
+            } else {
+                "In-app preview is unavailable for this format. Open with another app or share instead."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline
         )
@@ -438,12 +453,12 @@ private fun FallbackExternalOpenView(data: FileAttachmentData) {
             OutlinedButton(onClick = { shareFileAttachment(context, data) }) {
                 Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("分享")
+                Text(if (isZhFallback) "分享" else "Share")
             }
             Button(onClick = { openFileAttachment(context, data) }) {
                 Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("用其他应用打开")
+                Text(if (isZhFallback) "用其他应用打开" else "Open With...")
             }
         }
     }
@@ -458,21 +473,22 @@ fun RenameAttachmentDialog(
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     var aliasInput by remember(data) { mutableStateOf(data.displayAlias.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("修改附件名称") },
+        title = { Text(if (isZh) "修改附件名称" else "Rename Attachment") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "原文件名：${data.fileName}",
+                    text = if (isZh) "原文件名：${data.fileName}" else "Original file: ${data.fileName}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = aliasInput,
                     onValueChange = { aliasInput = it },
-                    label = { Text("自定义显示名称（留空则恢复原名）") },
+                    label = { Text(if (isZh) "自定义显示名称（留空则恢复原名）" else "Display name (blank for original)") },
                     placeholder = { Text(data.fileName) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -483,12 +499,12 @@ fun RenameAttachmentDialog(
             TextButton(onClick = {
                 onConfirm(aliasInput.trim().takeIf { it.isNotEmpty() })
             }) {
-                Text("保存")
+                Text(if (isZh) "保存" else "Save")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(if (isZh) "取消" else "Cancel")
             }
         }
     )

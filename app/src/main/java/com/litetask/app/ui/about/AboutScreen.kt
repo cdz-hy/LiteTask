@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.litetask.app.BuildConfig
 import com.litetask.app.R
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 关于应用界面
@@ -52,7 +53,7 @@ fun AboutScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("关于") },
+                title = { Text(if (AppLocaleManager.isChinese()) "关于" else "About") },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -63,7 +64,7 @@ fun AboutScreen(
                         },
                         enabled = !isNavigating
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Default.ArrowBack, contentDescription = if (AppLocaleManager.isChinese()) "返回" else "Back")
                     }
                 }
             )
@@ -83,7 +84,7 @@ fun AboutScreen(
             // 应用图标 - 使用 Coil 加载
             AsyncImage(
                 model = R.mipmap.ic_launcher_round,
-                contentDescription = "应用图标",
+                contentDescription = if (AppLocaleManager.isChinese()) "应用图标" else "App Icon",
                 modifier = Modifier.size(100.dp),
                 contentScale = ContentScale.Fit
             )
@@ -104,7 +105,7 @@ fun AboutScreen(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
             ) {
                 Text(
-                    text = "版本 ${BuildConfig.VERSION_NAME}",
+                    text = if (AppLocaleManager.isChinese()) "版本 ${BuildConfig.VERSION_NAME}" else "Version ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
@@ -114,13 +115,15 @@ fun AboutScreen(
             
             Spacer(modifier = Modifier.height(8.dp))
             
+            val isZh = AppLocaleManager.isChinese()
             // 应用简介卡片
             AboutCard(
-                title = "应用简介",
+                title = if (isZh) "应用简介" else "About LiteTask",
                 icon = Icons.Default.Info
             ) {
                 Text(
-                    text = "一款轻量化的任务/日程可视化提醒程序，基于语音识别与大模型分析简化日程创建流程。",
+                    text = if (isZh) "一款轻量化的任务/日程可视化提醒程序，基于语音识别与大模型分析简化日程创建流程。"
+                    else "A lightweight visual task and schedule manager powered by speech recognition and AI assistants.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.5
@@ -130,10 +133,10 @@ fun AboutScreen(
                 
                 // 核心特性
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FeatureItem("- 语音识别快速创建任务")
-                    FeatureItem("- AI 自动提取信息")
-                    FeatureItem("- 多视图直观管理")
-                    FeatureItem("- 灵活提醒与简约 UI")
+                    FeatureItem(if (isZh) "- 语音识别快速创建任务" else "- Voice-powered quick task creation")
+                    FeatureItem(if (isZh) "- AI 自动提取信息" else "- Smart AI schedule & detail extraction")
+                    FeatureItem(if (isZh) "- 多视图直观管理" else "- Timeline, Gantt & Deadline views")
+                    FeatureItem(if (isZh) "- 灵活提醒与简约 UI" else "- Flexible reminders & clean Material 3 UI")
                 }
             }
             
@@ -147,7 +150,7 @@ fun AboutScreen(
             
             // 开发者信息
             AboutCard(
-                title = "开发者",
+                title = if (isZh) "开发者" else "Developer",
                 icon = Icons.Default.Code
             ) {
                 Text(
@@ -160,7 +163,7 @@ fun AboutScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 
                 Text(
-                    text = "感谢您的使用！",
+                    text = if (isZh) "感谢您的使用！" else "Thanks for using LiteTask!",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -177,7 +180,7 @@ fun AboutScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 
                 Text(
-                    text = "感谢 LLM 编码！",
+                    text = if (isZh) "感谢 LLM 编码！" else "Built with AI assistance!",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -266,8 +269,9 @@ private fun GitHubSupportCard(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    val isZh = AppLocaleManager.isChinese()
                     Text(
-                        text = "项目开源地址",
+                        text = if (isZh) "项目开源地址" else "Open Source Repository",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -277,7 +281,7 @@ private fun GitHubSupportCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 
                 Text(
-                    text = "喜欢可以支持一下 QwQ",
+                    text = if (AppLocaleManager.isChinese()) "喜欢可以支持一下 QwQ" else "Star on GitHub if you like it :)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -294,7 +298,7 @@ private fun GitHubSupportCard(
             
             Icon(
                 Icons.Default.ArrowForward,
-                contentDescription = "访问 GitHub",
+                contentDescription = if (AppLocaleManager.isChinese()) "访问 GitHub" else "Open GitHub",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(32.dp)
             )

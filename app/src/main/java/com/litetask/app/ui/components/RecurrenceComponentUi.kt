@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.litetask.app.data.model.RecurrenceEngine
 import com.litetask.app.data.model.RecurrenceRuleData
+import com.litetask.app.util.AppLocaleManager
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -42,6 +44,7 @@ fun RecurrenceRuleCard(
     modifier: Modifier = Modifier
 ) {
     val summary = remember(data) { RecurrenceEngine.formatRuleSummary(data) }
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -99,7 +102,7 @@ fun RecurrenceRuleCard(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "第${data.occurrenceIndex}期",
+                                text = if (isZh) "第${data.occurrenceIndex}期" else "#${data.occurrenceIndex}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -108,8 +111,13 @@ fun RecurrenceRuleCard(
                     }
                     Text(
                         text = buildString {
-                            append("完成后自动生成下一期")
-                            if (data.inheritSubTasks) append(" · 继承并重置子步骤")
+                            if (isZh) {
+                                append("完成后自动生成下一期")
+                                if (data.inheritSubTasks) append(" · 继承并重置子步骤")
+                            } else {
+                                append("Auto-spawns next occurrence")
+                                if (data.inheritSubTasks) append(" · Resets subtasks")
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -120,11 +128,11 @@ fun RecurrenceRuleCard(
 
                 if (onEdit != null) {
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "编辑规则", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Edit, contentDescription = if (isZh) "编辑规则" else "Edit rule", modifier = Modifier.size(18.dp))
                     }
                 }
                 IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "移除规则", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, contentDescription = if (isZh) "移除规则" else "Remove rule", modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -147,7 +155,7 @@ fun RecurrenceRuleCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (data.isPaused) "恢复循环" else "暂停循环",
+                                text = if (data.isPaused) (if (isZh) "恢复循环" else "Resume") else (if (isZh) "暂停循环" else "Pause"),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -166,7 +174,7 @@ fun RecurrenceRuleCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "仅停止未来重复",
+                                text = if (isZh) "仅停止未来重复" else "Stop Future Runs",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -242,6 +250,7 @@ fun AddRecurrenceRuleDialog(
         )
     }
 
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     val previews = remember(draftRule, anchorStartTimeMs, anchorDeadlineMs) {
         RecurrenceEngine.previewNextOccurrences(
             taskStartTimeMs = anchorStartTimeMs,
@@ -275,12 +284,12 @@ fun AddRecurrenceRuleDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (initialData != null) "编辑重复规则" else "设置周期重复",
+                        text = if (initialData != null) (if (isZh) "编辑重复规则" else "Edit Recurrence") else (if (isZh) "设置周期重复" else "Set Recurrence"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                        Icon(Icons.Default.Close, contentDescription = if (isZh) "关闭" else "Close")
                     }
                 }
 
@@ -291,7 +300,7 @@ fun AddRecurrenceRuleDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "重复频率",
+                        text = if (isZh) "重复频率" else "Frequency",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -303,7 +312,7 @@ fun AddRecurrenceRuleDialog(
                             FilterChip(
                                 selected = freq == item,
                                 onClick = { freq = item },
-                                label = { Text(item.label) }
+                                label = { Text(item.localizedLabel(isZh)) }
                             )
                         }
                     }
@@ -314,15 +323,25 @@ fun AddRecurrenceRuleDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val unitLabel = when (freq) {
-                            RecurrenceEngine.RecurrenceFreq.DAILY,
-                            RecurrenceEngine.RecurrenceFreq.INTERVAL_DAYS -> "天"
-                            RecurrenceEngine.RecurrenceFreq.WEEKLY -> "周"
-                            RecurrenceEngine.RecurrenceFreq.MONTHLY -> "个月"
-                            RecurrenceEngine.RecurrenceFreq.YEARLY -> "年"
+                        val unitLabel = if (isZh) {
+                            when (freq) {
+                                RecurrenceEngine.RecurrenceFreq.DAILY,
+                                RecurrenceEngine.RecurrenceFreq.INTERVAL_DAYS -> "天"
+                                RecurrenceEngine.RecurrenceFreq.WEEKLY -> "周"
+                                RecurrenceEngine.RecurrenceFreq.MONTHLY -> "个月"
+                                RecurrenceEngine.RecurrenceFreq.YEARLY -> "年"
+                            }
+                        } else {
+                            when (freq) {
+                                RecurrenceEngine.RecurrenceFreq.DAILY,
+                                RecurrenceEngine.RecurrenceFreq.INTERVAL_DAYS -> if (interval == 1) "day" else "days"
+                                RecurrenceEngine.RecurrenceFreq.WEEKLY -> if (interval == 1) "week" else "weeks"
+                                RecurrenceEngine.RecurrenceFreq.MONTHLY -> if (interval == 1) "month" else "months"
+                                RecurrenceEngine.RecurrenceFreq.YEARLY -> if (interval == 1) "year" else "years"
+                            }
                         }
                         Text(
-                            text = "间隔周期：每 $interval $unitLabel",
+                            text = if (isZh) "间隔周期：每 $interval $unitLabel" else "Interval: Every $interval $unitLabel",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
@@ -331,7 +350,7 @@ fun AddRecurrenceRuleDialog(
                                 onClick = { if (interval > 1) interval-- },
                                 enabled = interval > 1
                             ) {
-                                Icon(Icons.Default.Remove, contentDescription = "减少")
+                                Icon(Icons.Default.Remove, contentDescription = if (isZh) "减少" else "Decrease")
                             }
                             Text(
                                 text = interval.toString(),
@@ -343,14 +362,14 @@ fun AddRecurrenceRuleDialog(
                                 onClick = { if (interval < 99) interval++ },
                                 enabled = interval < 99
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = "增加")
+                                Icon(Icons.Default.Add, contentDescription = if (isZh) "增加" else "Increase")
                             }
                         }
                     }
 
                     if (freq == RecurrenceEngine.RecurrenceFreq.WEEKLY) {
                         Text(
-                            text = "重复星期（支持多选）",
+                            text = if (isZh) "重复星期（支持多选）" else "Repeat on Weekdays",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -369,7 +388,7 @@ fun AddRecurrenceRuleDialog(
                                             daysOfWeek + dow
                                         }
                                     },
-                                    label = { Text(RecurrenceEngine.dayOfWeekShortLabel(dow)) }
+                                    label = { Text(RecurrenceEngine.dayOfWeekShortLabel(dow, isZh)) }
                                 )
                             }
                         }
@@ -380,7 +399,7 @@ fun AddRecurrenceRuleDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "每月锚定日：第 $dayOfMonth 日（小月自动贴合月末）",
+                                text = if (isZh) "每月锚定日：第 $dayOfMonth 日（小月自动贴合月末）" else "Day of month: $dayOfMonth (clamps to month end)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -390,10 +409,10 @@ fun AddRecurrenceRuleDialog(
                                     onClick = { if (dayOfMonth > 1) dayOfMonth-- },
                                     enabled = dayOfMonth > 1
                                 ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "减少")
+                                    Icon(Icons.Default.Remove, contentDescription = if (isZh) "减少" else "Decrease")
                                 }
                                 Text(
-                                    text = "${dayOfMonth}日",
+                                    text = if (isZh) "${dayOfMonth}日" else "$dayOfMonth",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -401,14 +420,14 @@ fun AddRecurrenceRuleDialog(
                                     onClick = { if (dayOfMonth < 31) dayOfMonth++ },
                                     enabled = dayOfMonth < 31
                                 ) {
-                                    Icon(Icons.Default.Add, contentDescription = "增加")
+                                    Icon(Icons.Default.Add, contentDescription = if (isZh) "增加" else "Increase")
                                 }
                             }
                         }
                     }
 
                     Text(
-                        text = "结束条件",
+                        text = if (isZh) "结束条件" else "End Condition",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -420,7 +439,7 @@ fun AddRecurrenceRuleDialog(
                             FilterChip(
                                 selected = endType == item,
                                 onClick = { endType = item },
-                                label = { Text(item.label) }
+                                label = { Text(item.localizedLabel(isZh)) }
                             )
                         }
                     }
@@ -432,7 +451,7 @@ fun AddRecurrenceRuleDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "剩余执行总次数：$remainingCount 次",
+                                text = if (isZh) "剩余执行总次数：$remainingCount 次" else "Remaining occurrences: $remainingCount",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,11 +459,11 @@ fun AddRecurrenceRuleDialog(
                                     onClick = { if (remainingCount > 1) remainingCount-- },
                                     enabled = remainingCount > 1
                                 ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "减少")
+                                    Icon(Icons.Default.Remove, contentDescription = if (isZh) "减少" else "Decrease")
                                 }
                                 Text(remainingCount.toString(), fontWeight = FontWeight.Bold)
                                 IconButton(onClick = { remainingCount++ }) {
-                                    Icon(Icons.Default.Add, contentDescription = "增加")
+                                    Icon(Icons.Default.Add, contentDescription = if (isZh) "增加" else "Increase")
                                 }
                             }
                         }
@@ -458,7 +477,7 @@ fun AddRecurrenceRuleDialog(
                                 .atZone(ZoneId.systemDefault())
                                 .toLocalDate()
                                 .toString()
-                            Text("截止日期：$dateStr（点击更改）")
+                            Text(if (isZh) "截止日期：$dateStr（点击更改）" else "End date: $dateStr (tap to change)")
                         }
                     }
 
@@ -469,12 +488,12 @@ fun AddRecurrenceRuleDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "下期继承子步骤并重置状态",
+                                text = if (isZh) "下期继承子步骤并重置状态" else "Carry over subtasks & reset checkmarks",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "同时自动保留路线、链接与附件（跳过一次性取件码/凭证）",
+                                text = if (isZh) "同时自动保留路线、链接与附件（跳过一次性取件码/凭证）" else "Keeps routes, links & attachments (skips one-time pickup codes)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -494,22 +513,29 @@ fun AddRecurrenceRuleDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            val ruleSummary = RecurrenceEngine.formatRuleSummary(draftRule, isZh)
                             Text(
-                                text = "接下来 3 期时间预览（${RecurrenceEngine.formatRuleSummary(draftRule)}）",
+                                text = if (isZh) "接下来 3 期时间预览（$ruleSummary）" else "Next 3 occurrences ($ruleSummary)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (previews.isEmpty()) {
                                 Text(
-                                    text = "按当前截止条件，本期已是最后一期",
+                                    text = if (isZh) "按当前截止条件，本期已是最后一期" else "No more occurrences under current end settings",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
                                 previews.forEachIndexed { idx, win ->
+                                    val sStr = RecurrenceEngine.formatShortDateTime(win.startTimeMillis)
+                                    val eStr = RecurrenceEngine.formatShortDateTime(win.deadlineMillis)
                                     Text(
-                                        text = "第 ${draftRule.occurrenceIndex + idx + 1} 期：${RecurrenceEngine.formatShortDateTime(win.startTimeMillis)} ~ ${RecurrenceEngine.formatShortDateTime(win.deadlineMillis)}",
+                                        text = if (isZh) {
+                                            "第 ${draftRule.occurrenceIndex + idx + 1} 期：$sStr ~ $eStr"
+                                        } else {
+                                            "#${draftRule.occurrenceIndex + idx + 1}: $sStr ~ $eStr"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -523,13 +549,13 @@ fun AddRecurrenceRuleDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = onDismiss) { Text(if (isZh) "取消" else "Cancel") }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onConfirm(draftRule) },
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("保存规则")
+                        Text(if (isZh) "保存规则" else "Save Rule")
                     }
                 }
             }
@@ -554,10 +580,10 @@ fun AddRecurrenceRuleDialog(
                         }
                         showUntilDatePicker = false
                     }
-                ) { Text("确定") }
+                ) { Text(if (isZh) "确定" else "OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showUntilDatePicker = false }) { Text("取消") }
+                TextButton(onClick = { showUntilDatePicker = false }) { Text(if (isZh) "取消" else "Cancel") }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -583,6 +609,7 @@ fun RecurrenceSpawnFloatingBanner(
         modifier = modifier
     ) {
         if (spawn != null) {
+            val isZh = AppLocaleManager.isChinese(LocalContext.current)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 tonalElevation = 6.dp,
@@ -606,14 +633,15 @@ fun RecurrenceSpawnFloatingBanner(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "已生成下期任务：${spawn.nextTask.title}",
+                            text = if (isZh) "已生成下期任务：${spawn.nextTask.title}" else "Next scheduled: ${spawn.nextTask.title}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val startStr = RecurrenceEngine.formatShortDateTime(spawn.nextTask.startTime)
                         Text(
-                            text = "下期开始 ${RecurrenceEngine.formatShortDateTime(spawn.nextTask.startTime)}",
+                            text = if (isZh) "下期开始 $startStr" else "Starts $startStr",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
                             maxLines = 1,
@@ -624,13 +652,13 @@ fun RecurrenceSpawnFloatingBanner(
                         onClick = { onViewNext(spawn.nextTask.id) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("查看", color = MaterialTheme.colorScheme.inversePrimary)
+                        Text(if (isZh) "查看" else "View", color = MaterialTheme.colorScheme.inversePrimary)
                     }
                     TextButton(
                         onClick = onUndo,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("撤销", color = MaterialTheme.colorScheme.inversePrimary)
+                        Text(if (isZh) "撤销" else "Undo", color = MaterialTheme.colorScheme.inversePrimary)
                     }
                     IconButton(
                         onClick = onDismiss,
@@ -638,7 +666,7 @@ fun RecurrenceSpawnFloatingBanner(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
+                            contentDescription = if (isZh) "关闭" else "Close",
                             modifier = Modifier.size(16.dp)
                         )
                     }

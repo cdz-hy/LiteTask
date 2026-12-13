@@ -3,6 +3,7 @@ package com.litetask.app.data.repository
 import com.google.gson.JsonParser
 import com.litetask.app.data.local.PreferenceManager
 import com.litetask.app.data.model.AMapRouteData
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -37,7 +38,7 @@ class AMapRepository @Inject constructor(
                     val parts = locationStr.split(",")
                     if (parts.size == 2) {
                         return@withContext AMapRouteData(
-                            startName = "我的位置",
+                            startName = if (AppLocaleManager.isChinese()) "我的位置" else "My Location",
                             endName = address,
                             endAddress = first.optString("formatted_address"),
                             endLng = parts[0].toDoubleOrNull() ?: 0.0,
@@ -83,7 +84,7 @@ class AMapRepository @Inject constructor(
                         val district = (tip.opt("district") as? String) ?: ""
                         val address = (tip.opt("address") as? String) ?: ""
                         result.add(AMapRouteData(
-                            startName = "我的位置",
+                            startName = if (AppLocaleManager.isChinese()) "我的位置" else "My Location",
                             endName = tip.optString("name"),
                             endAddress = district + address,
                             endLng = parts[0].toDoubleOrNull() ?: 0.0,

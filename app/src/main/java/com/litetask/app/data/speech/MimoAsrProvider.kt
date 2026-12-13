@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
+import com.litetask.app.util.AppLocaleManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -66,11 +67,21 @@ class MimoAsrProvider @Inject constructor(
 
     override fun getProviderId() = PROVIDER_ID
     override fun getProviderName() = "MiMo ASR"
-    override fun getDescription() = "小米 MiMo-V2.5 语音识别"
-    override fun getRequiredCredentials() = listOf(
-        CredentialField(FIELD_BASE_URL, "Base URL", false, false, "默认: $DEFAULT_BASE_URL"),
-        CredentialField(FIELD_API_KEY, "API Key", true, true, "MiMo API Key")
-    )
+    override fun getDescription() =
+        if (AppLocaleManager.isChinese()) "小米 MiMo-V2.5 语音识别" else "Xiaomi MiMo-V2.5 ASR"
+    override fun getRequiredCredentials(): List<CredentialField> {
+        val isZh = AppLocaleManager.isChinese()
+        return listOf(
+            CredentialField(
+                FIELD_BASE_URL,
+                "Base URL",
+                false,
+                false,
+                if (isZh) "默认: $DEFAULT_BASE_URL" else "Default: $DEFAULT_BASE_URL"
+            ),
+            CredentialField(FIELD_API_KEY, "API Key", true, true, "MiMo API Key")
+        )
+    }
 
     override fun startRecognition(credentials: Map<String, String>): Flow<SpeechRecognitionResult> =
         startRecognitionInternal(credentials)
@@ -80,7 +91,8 @@ class MimoAsrProvider @Inject constructor(
         val apiKey = credentials[FIELD_API_KEY] ?: ""
 
         if (apiKey.isBlank()) {
-            trySend(SpeechRecognitionResult.Error("CONFIG", "请配置 API Key"))
+            val msg = if (AppLocaleManager.isChinese()) "请配置 API Key" else "Please configure API Key"
+            trySend(SpeechRecognitionResult.Error("CONFIG", msg))
             close()
             return@callbackFlow
         }
@@ -154,7 +166,8 @@ class MimoAsrProvider @Inject constructor(
                 } catch (e: AuthErrorException) {
                     Log.e(TAG, "Preview auth error", e)
                     if (!isClosed.get()) {
-                        trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: "API Key 无效"))
+                        val fallback = if (AppLocaleManager.isChinese()) "API Key 无效" else "Invalid API Key"
+                        trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: fallback))
                         close()
                     }
                 } catch (e: Exception) {
@@ -185,7 +198,8 @@ class MimoAsrProvider @Inject constructor(
                 } catch (e: AuthErrorException) {
                     Log.e(TAG, "Commit segment auth error", e)
                     if (!isClosed.get()) {
-                        trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: "API Key 无效"))
+                        val fallback = if (AppLocaleManager.isChinese()) "API Key 无效" else "Invalid API Key"
+                        trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: fallback))
                         close()
                     }
                 } catch (e: Exception) {
@@ -219,7 +233,8 @@ class MimoAsrProvider @Inject constructor(
                     try {
                         recorder.release()
                     } catch (_: Exception) {}
-                    trySend(SpeechRecognitionResult.Error("AUDIO", "音频录制初始化失败"))
+                    val msg = if (AppLocaleManager.isChinese()) "音频录制初始化失败" else "Audio recorder initialization failed"
+                    trySend(SpeechRecognitionResult.Error("AUDIO", msg))
                     close()
                     return@Thread
                 }
@@ -308,7 +323,8 @@ class MimoAsrProvider @Inject constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "Recording error", e)
                 if (!isClosed.get()) {
-                    trySend(SpeechRecognitionResult.Error("RECORD", e.message ?: "录音异常"))
+                    val fallback = if (AppLocaleManager.isChinese()) "录音异常" else "Recording error"
+                    trySend(SpeechRecognitionResult.Error("RECORD", e.message ?: fallback))
                 }
             } finally {
                 stopAudioCapture()
@@ -336,7 +352,8 @@ class MimoAsrProvider @Inject constructor(
                             Log.e(TAG, "Final pass auth error", e)
                             if (!isClosed.get()) {
                                 finalEmitted.set(true)
-                                trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: "API Key 无效"))
+                                val fallback = if (AppLocaleManager.isChinese()) "API Key 无效" else "Invalid API Key"
+                                trySend(SpeechRecognitionResult.Error("AUTH", e.message ?: fallback))
                                 close()
                                 return@submit
                             }
@@ -409,7 +426,7 @@ class MimoAsrProvider @Inject constructor(
     private fun recognizeAudio(wavData: ByteArray, baseUrl: String, apiKey: String): String? {
         val audioBase64 = Base64.getEncoder().encodeToString(wavData)
         val dataUrl = "data:audio/wav;base64,$audioBase64"
-        val language = MimoAsrAudioSupport.resolveAsrLanguage()
+        val language = MimoAsrAudioSupport.resolveAsrLanguage(AppLocaleManager.displayLocale())
 
         val requestBody = JSONObject().apply {
             put("model", MODEL)
@@ -445,10 +462,17 @@ class MimoAsrProvider @Inject constructor(
             val responseBody = response.body?.string() ?: return null
             if (!response.isSuccessful) {
                 Log.e(TAG, "API error: ${response.code} - $responseBody")
+                val isZh = AppLocaleManager.isChinese()
                 if (response.code == 401 || response.code == 403) {
-                    throw AuthErrorException(if (response.code == 401) "API Key 无效" else "API Key 权限不足")
+                    val msg = when {
+                        response.code == 401 && isZh -> "API Key 无效"
+                        response.code == 401 -> "Invalid API Key"
+                        isZh -> "API Key 权限不足"
+                        else -> "Insufficient API Key permissions"
+                    }
+                    throw AuthErrorException(msg)
                 }
-                throw Exception("API 请求失败: ${response.code}")
+                throw Exception(if (isZh) "API 请求失败: ${response.code}" else "API request failed: ${response.code}")
             }
             parseResponse(responseBody)
         }
@@ -493,7 +517,8 @@ class MimoAsrProvider @Inject constructor(
                 val apiKey = credentials[FIELD_API_KEY] ?: ""
 
                 if (apiKey.isBlank()) {
-                    return@withContext Result.failure(Exception("请输入 API Key"))
+                    val msg = if (AppLocaleManager.isChinese()) "请输入 API Key" else "Please enter API Key"
+                    return@withContext Result.failure(Exception(msg))
                 }
 
                 val testWavData = generateSilentWav(durationMs = 100)
@@ -516,7 +541,7 @@ class MimoAsrProvider @Inject constructor(
                         })
                     })
                     put("asr_options", JSONObject().apply {
-                        put("language", MimoAsrAudioSupport.resolveAsrLanguage())
+                        put("language", MimoAsrAudioSupport.resolveAsrLanguage(AppLocaleManager.displayLocale()))
                     })
                 }
 
@@ -539,19 +564,21 @@ class MimoAsrProvider @Inject constructor(
                             val json = JSONObject(errorBody)
                             json.optJSONObject("error")?.optString("message") ?: json.optString("message")
                         } catch (_: Exception) { null }
+                        val isZh = AppLocaleManager.isChinese()
                         val userMessage = when (response.code) {
-                            401 -> "API Key 无效"
-                            403 -> "API Key 权限不足"
-                            404 -> "接口地址错误，请检查 Base URL"
-                            429 -> "请求过于频繁，请稍后再试"
-                            else -> errorMsg ?: "连接失败: ${response.code}"
+                            401 -> if (isZh) "API Key 无效" else "Invalid API Key"
+                            403 -> if (isZh) "API Key 权限不足" else "Insufficient API Key permissions"
+                            404 -> if (isZh) "接口地址错误，请检查 Base URL" else "Endpoint not found. Please check Base URL"
+                            429 -> if (isZh) "请求过于频繁，请稍后再试" else "Too many requests. Please try again later"
+                            else -> errorMsg ?: if (isZh) "连接失败: ${response.code}" else "Connection failed: ${response.code}"
                         }
                         Result.failure(Exception(userMessage))
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Validate exception", e)
-                Result.failure(Exception("连接异常: ${e.message}"))
+                val prefix = if (AppLocaleManager.isChinese()) "连接异常: " else "Connection error: "
+                Result.failure(Exception("$prefix${e.message}"))
             }
         }
 
@@ -565,11 +592,16 @@ class MimoAsrProvider @Inject constructor(
             try {
                 val baseUrl = credentials[FIELD_BASE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE_URL
                 val apiKey = credentials[FIELD_API_KEY] ?: ""
+                val isZh = AppLocaleManager.isChinese()
                 if (apiKey.isBlank()) {
-                    return@withContext Result.failure(Exception("请配置 MiMo API Key"))
+                    return@withContext Result.failure(
+                        Exception(if (isZh) "请配置 MiMo API Key" else "Please configure MiMo API Key")
+                    )
                 }
                 if (pcmData.isEmpty()) {
-                    return@withContext Result.failure(Exception("音频内容为空"))
+                    return@withContext Result.failure(
+                        Exception(if (isZh) "音频内容为空" else "Audio content is empty")
+                    )
                 }
 
                 val chunks = MimoAsrAudioSupport.splitPcmAtSilenceBoundaries(pcmData)
@@ -586,7 +618,7 @@ class MimoAsrProvider @Inject constructor(
                 }
                 val finalText = MimoAsrAudioSupport.stitchTranscriptSegments(segments)
                 if (finalText.isBlank()) {
-                    Result.failure(Exception("未识别出有效语音内容"))
+                    Result.failure(Exception(if (isZh) "未识别出有效语音内容" else "No valid speech detected"))
                 } else {
                     Result.success(finalText)
                 }

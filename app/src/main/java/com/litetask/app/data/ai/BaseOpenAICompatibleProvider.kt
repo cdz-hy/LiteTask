@@ -2,6 +2,8 @@ package com.litetask.app.data.ai
 
 import com.litetask.app.data.model.Category
 import com.litetask.app.data.model.Task
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -61,17 +63,19 @@ abstract class BaseOpenAICompatibleProvider : AIProvider {
         options: AiTaskParseOptions
     ): Result<List<Task>> = withContext(Dispatchers.IO) {
         try {
-            val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+            val isZh = AppLocaleManager.isChinese()
+            val currentDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date())
             val categoryPrompt = if (categories.isNotEmpty()) {
-                categories.joinToString(" | ") { it.name }
+                categories.joinToString(" | ") { it.displayName(isZh) }
             } else {
-                "工作 | 生活 | 学习 | 紧急"
+                if (isZh) "工作 | 生活 | 学习 | 紧急" else "Work | Life | Study | Urgent"
             }
-            val defaultCategoryName = categories.firstOrNull { it.isDefault }?.name
-                ?: categories.firstOrNull()?.name
-                ?: "工作"
+            val defaultCategoryName = categories.firstOrNull { it.isDefault }?.displayName(isZh)
+                ?: categories.firstOrNull()?.displayName(isZh)
+                ?: if (isZh) "工作" else "Work"
 
-            val systemPrompt = """
+            val systemPrompt = if (isZh) {
+                """
 # Role: LiteTask 智能日程规划师
 # Context: Now = $currentDate
 # Goal: 将语音输入解析为结构化 JSON Array。
@@ -95,7 +99,33 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
 # Output
 仅返回纯 JSON 数组，无 Markdown。
 [{"title":"精炼标题<20字","startTime":"yyyy-MM-dd HH:mm","endTime":"yyyy-MM-dd HH:mm","type":"分类名称","description":"基于输入的真实任务描述","destination":"明确的地点名称或对象(可选)",${AiTaskComponentParser.buildJsonFieldsExample(options)}}]
-            """.trimIndent()
+                """.trimIndent()
+            } else {
+                """
+# Role: LiteTask Smart Schedule Planner
+# Context: Now = $currentDate
+# Goal: Parse the user's input into a structured JSON array of tasks.
+
+# Rules
+1. **Split & Fix**: Identify multiple tasks and correct transcription/phrasing typos. Return `[]` for invalid/empty input.
+2. **Time Inference (Core)**:
+   - Single time / default: treat as `endTime` (deadline) and set `startTime` to Now.
+   - Explicit range: set exact range only when "from X to Y" is stated.
+   - No time mentioned: set `endTime` = Now + 24h.
+3. **Category**: Pick strictly from (default: $defaultCategoryName):
+   $categoryPrompt
+4. **Description**: Write a meaningful, concise `description` grounded in the input:
+   - Include specific details (place, people, quantity, method, etc.).
+   - If brief, infer reasonable context without empty boilerplate.
+   - Keep it around 10-50 words in the input language.
+5. **Destination & Components (As Needed)**:
+${AiTaskComponentParser.buildComponentRulesPrompt(options)}
+
+# Output
+Return only a pure JSON array with no Markdown fences.
+[{"title":"Concise title","startTime":"yyyy-MM-dd HH:mm","endTime":"yyyy-MM-dd HH:mm","type":"Category name","description":"Grounded task description","destination":"Explicit place or object (optional)",${AiTaskComponentParser.buildJsonFieldsExample(options)}}]
+                """.trimIndent()
+            }
 
             val requestBody = JSONObject().apply {
                 put("model", model)
@@ -122,22 +152,31 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
             )
             if (parsed.isFailure && isTruncatedByLength(jsonResponse)) {
                 return@withContext Result.failure(
-                    Exception("AI 输出达到最大长度限制被截断，请精简输入内容或分批录入")
+                    Exception(
+                        if (isZh) "AI 输出达到最大长度限制被截断，请精简输入内容或分批录入"
+                        else "AI output was truncated at the max token limit. Please shorten your input or split it."
+                    )
                 )
             }
             parsed
         } catch (e: org.json.JSONException) {
-            Result.failure(Exception("JSON 解析失败: ${e.message}", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "JSON 解析失败: ${e.message}" else "JSON parsing failed: ${e.message}", e))
         } catch (e: java.net.UnknownHostException) {
-            Result.failure(Exception("网络连接失败，请检查网络设置", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "网络连接失败，请检查网络设置" else "Network connection failed. Please check your network.", e))
         } catch (e: java.net.SocketTimeoutException) {
-            Result.failure(Exception("请求超时，请稍后重试", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "请求超时，请稍后重试" else "Request timed out. Please try again later.", e))
         } catch (e: java.net.ConnectException) {
-            Result.failure(Exception("无法连接到服务器，请稍后重试", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "无法连接到服务器，请稍后重试" else "Unable to connect to server. Please try again later.", e))
         } catch (e: java.net.SocketException) {
-            Result.failure(Exception("网络连接异常，请检查网络设置", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "网络连接异常，请检查网络设置" else "Network error. Please check your network settings.", e))
         } catch (e: Exception) {
-            Result.failure(Exception("$providerErrorLabel 解析失败: ${e.message}", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "$providerErrorLabel 解析失败: ${e.message}" else "$providerErrorLabel parse failed: ${e.message}", e))
         }
     }
 
@@ -172,21 +211,28 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                     Result.failure(mapHttpError(response.code))
                 }
             } catch (e: java.net.UnknownHostException) {
-                Result.failure(Exception("无法连接服务器，请检查网络或接口地址"))
+                Result.failure(
+                    Exception(if (AppLocaleManager.isChinese()) "无法连接服务器，请检查网络或接口地址" else "Unable to reach server. Check network or endpoint.")
+                )
             } catch (e: java.net.SocketTimeoutException) {
-                Result.failure(Exception("连接超时"))
+                Result.failure(Exception(if (AppLocaleManager.isChinese()) "连接超时" else "Connection timed out"))
             } catch (e: java.net.ConnectException) {
-                Result.failure(Exception("服务器连接失败"))
+                Result.failure(Exception(if (AppLocaleManager.isChinese()) "服务器连接失败" else "Failed to connect to server"))
             } catch (e: IllegalArgumentException) {
-                Result.failure(Exception("Base URL 格式无效，请检查地址"))
+                Result.failure(Exception(if (AppLocaleManager.isChinese()) "Base URL 格式无效，请检查地址" else "Invalid Base URL format"))
             } catch (e: Exception) {
-                Result.failure(Exception("网络错误: ${e.message}"))
+                Result.failure(Exception(if (AppLocaleManager.isChinese()) "网络错误: ${e.message}" else "Network error: ${e.message}"))
             }
         }
 
     private fun testViaMinimalChat(apiKey: String, model: String): Result<List<Pair<String, String>>> {
         if (model.isBlank()) {
-            return Result.failure(Exception("该接口不支持 /models 查询，请先填写模型 ID 后再测试连接"))
+            return Result.failure(
+                Exception(
+                    if (AppLocaleManager.isChinese()) "该接口不支持 /models 查询，请先填写模型 ID 后再测试连接"
+                    else "This endpoint does not support /models listing. Please enter a Model ID before testing."
+                )
+            )
         }
         val probeBody = JSONObject().apply {
             put("model", model)
@@ -244,11 +290,14 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
         imageBases64: List<String>?
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         try {
+            val isZh = AppLocaleManager.isChinese()
             val systemPrompt = SubTaskGenerationSupport.buildSystemPrompt(context)
             val promptText = if (context.refinementFeedback.isNotBlank()) {
-                "请根据任务详情和我的微调要求重新输出优化后的子任务 JSON 数组。"
+                if (isZh) "请根据任务详情和我的微调要求重新输出优化后的子任务 JSON 数组。"
+                else "Please regenerate the refined subtasks JSON array based on the task details and my feedback."
             } else {
-                "请帮我结合任务详情与当前进度进行子任务拆解。"
+                if (isZh) "请帮我结合任务详情与当前进度进行子任务拆解。"
+                else "Please break this task down into concrete subtasks based on the details and current progress."
             }
 
             val requestBody = JSONObject().apply {
@@ -276,20 +325,28 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
             )
             if (subTasksResult.isFailure && isTruncatedByLength(jsonResponse)) {
                 return@withContext Result.failure(
-                    Exception("子任务生成超出最大输出长度被截断，请重试或适当精简补充要求")
+                    Exception(
+                        if (isZh) "子任务生成超出最大输出长度被截断，请重试或适当精简补充要求"
+                        else "Subtask generation exceeded max output length and was truncated. Please try again with shorter context."
+                    )
                 )
             }
             subTasksResult
         } catch (e: org.json.JSONException) {
-            Result.failure(Exception("子任务 JSON 解析失败: ${e.message}", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "子任务 JSON 解析失败: ${e.message}" else "Subtask JSON parsing failed: ${e.message}", e))
         } catch (e: java.net.UnknownHostException) {
-            Result.failure(Exception("子任务生成失败：网络连接失败，请检查网络设置", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "子任务生成失败：网络连接失败，请检查网络设置" else "Subtask generation failed: network connection error", e))
         } catch (e: java.net.SocketTimeoutException) {
-            Result.failure(Exception("子任务生成失败：请求超时，请稍后重试", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "子任务生成失败：请求超时，请稍后重试" else "Subtask generation failed: request timed out", e))
         } catch (e: java.net.ConnectException) {
-            Result.failure(Exception("子任务生成失败：无法连接到服务器，请稍后重试", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "子任务生成失败：无法连接到服务器，请稍后重试" else "Subtask generation failed: unable to connect to server", e))
         } catch (e: Exception) {
-            Result.failure(Exception("子任务生成失败: ${e.message}", e))
+            val isZh = AppLocaleManager.isChinese()
+            Result.failure(Exception(if (isZh) "子任务生成失败: ${e.message}" else "Subtask generation failed: ${e.message}", e))
         }
     }
 
@@ -321,15 +378,17 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
                         return executeChatPost(apiKey, retryBody, allowTokenDowngradeRetry = false)
                     }
                 }
+                val isZh = AppLocaleManager.isChinese()
+                val prefix = if (isZh) "API 请求失败" else "API request failed"
                 val errorMessage = if (!responseBody.isNullOrEmpty()) {
-                    "API 请求失败: ${response.code} - $responseBody"
+                    "$prefix: ${response.code} - $responseBody"
                 } else {
-                    "API 请求失败: ${response.code} ${response.message}"
+                    "$prefix: ${response.code} ${response.message}"
                 }
                 return Result.failure(Exception(errorMessage))
             }
             if (responseBody.isNullOrBlank()) {
-                return Result.failure(Exception("响应为空"))
+                return Result.failure(Exception(if (AppLocaleManager.isChinese()) "响应为空" else "Empty response"))
             }
             return Result.success(JSONObject(responseBody))
         }
@@ -369,11 +428,12 @@ ${AiTaskComponentParser.buildComponentRulesPrompt(options)}
     }
 
     private fun mapHttpError(code: Int): Exception {
+        val isZh = AppLocaleManager.isChinese()
         return when (code) {
-            401 -> Exception("API Key 无效")
-            403 -> Exception("API Key 权限不足")
-            429 -> Exception("请求过于频繁")
-            else -> Exception("服务器错误: $code")
+            401 -> Exception(if (isZh) "API Key 无效" else "Invalid API Key")
+            403 -> Exception(if (isZh) "API Key 权限不足" else "Insufficient API Key permissions")
+            429 -> Exception(if (isZh) "请求过于频繁" else "Too many requests")
+            else -> Exception(if (isZh) "服务器错误: $code" else "Server error: $code")
         }
     }
 

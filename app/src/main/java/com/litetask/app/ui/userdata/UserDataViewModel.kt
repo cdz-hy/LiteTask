@@ -7,11 +7,13 @@ import com.litetask.app.data.local.TaskDao
 import com.litetask.app.data.local.UserProfileDao
 import com.litetask.app.data.model.FocusSessionEntity
 import com.litetask.app.data.model.UserProfileHistoryEntity
+import com.litetask.app.data.model.displayName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.litetask.app.data.model.UserLocationEntity
+import com.litetask.app.util.AppLocaleManager
 
 /**
  * 分类统计数据
@@ -238,7 +240,7 @@ class UserDataViewModel @Inject constructor(
             if (tasksInCategory.isEmpty()) return@mapNotNull null
             CategoryStats(
                 categoryId = category.id,
-                categoryName = category.name,
+                categoryName = category.displayName(AppLocaleManager.isChinese()),
                 categoryColor = category.colorHex,
                 taskCount = tasksInCategory.size,
                 percentage = tasksInCategory.size.toFloat() / tasks.size
@@ -258,7 +260,7 @@ class UserDataViewModel @Inject constructor(
         val recentCompletedTasks = tasks.filter { task ->
             task.isDone && task.completedAt != null && task.completedAt >= thirtyDaysAgo
         }
-        val dateFormat = java.text.SimpleDateFormat("MM/dd", java.util.Locale.getDefault())
+        val dateFormat = java.text.SimpleDateFormat("MM/dd", java.util.Locale.ROOT)
         val dailyMap = linkedMapOf<String, Int>()
         
         calendar.timeInMillis = thirtyDaysAgo
@@ -362,13 +364,14 @@ class UserDataViewModel @Inject constructor(
                             (it.isDone && it.completedAt != null && it.deadline > 0 && it.completedAt > it.deadline)
                     }.toDouble() / recentPool.size
                 }
+                val isZh = AppLocaleManager.isChinese()
                 val preservedFocus = existing?.categoryFocus
                     ?.takeIf { it.isNotBlank() }
                     ?: stats.categoryStats.firstOrNull()?.categoryName
-                    ?: "无明显重心"
+                    ?: if (isZh) "无明显重心" else "No dominant category"
                 val preservedInputPref = existing?.inputPreference
-                    ?.takeIf { it.isNotBlank() && it != "手动编辑" }
-                    ?: "无 AI 记录（手动为主）"
+                    ?.takeIf { it.isNotBlank() && it != "手动编辑" && it != "Manual Edit" }
+                    ?: if (isZh) "无 AI 记录（手动为主）" else "No AI records (mostly manual)"
 
                 userProfileDao.insert(
                     profile.copy(

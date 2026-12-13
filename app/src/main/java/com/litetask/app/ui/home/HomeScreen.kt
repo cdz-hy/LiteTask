@@ -74,6 +74,7 @@ import com.litetask.app.ui.components.TaskConfirmationSheet
 import com.litetask.app.ui.components.TextInputDialog
 import com.litetask.app.ui.components.GooeyExpandableFab
 import com.litetask.app.ui.theme.Primary
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -336,7 +337,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "常用工具",
+                    text = if (AppLocaleManager.isChinese(context)) "常用工具" else "Tools",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)
@@ -359,7 +360,7 @@ fun HomeScreen(
                 // 专注计时 / 番茄钟入口
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Timer, contentDescription = null) },
-                    label = { Text("专注计时 / 番茄钟") },
+                    label = { Text(if (AppLocaleManager.isChinese(context)) "专注计时 / 番茄钟" else "Focus Timer") },
                     selected = focusTimerState.isActive,
                     onClick = {
                         runDrawerAction {
@@ -374,7 +375,7 @@ fun HomeScreen(
                 // 用户数据选项
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    label = { Text("用户数据与画像") },
+                    label = { Text(if (AppLocaleManager.isChinese(context)) "用户数据与画像" else "Insights & Profile") },
                     selected = false,
                     onClick = { runDrawerAction(onNavigateToUserData) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -395,7 +396,7 @@ fun HomeScreen(
                 )
 
                 Text(
-                    text = "设置与管理",
+                    text = if (AppLocaleManager.isChinese(context)) "设置与管理" else "Settings & Management",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp)
@@ -422,7 +423,7 @@ fun HomeScreen(
                 // 应用权限选项
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Security, contentDescription = null) },
-                    label = { Text("应用权限") },
+                    label = { Text(if (AppLocaleManager.isChinese(context)) "应用权限" else "Permissions") },
                     selected = false,
                     onClick = { runDrawerAction(onNavigateToPermissions) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -431,7 +432,7 @@ fun HomeScreen(
                 // 关于选项
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                    label = { Text("关于") },
+                    label = { Text(if (AppLocaleManager.isChinese(context)) "关于" else "About") },
                     selected = false,
                     onClick = { runDrawerAction(onNavigateToAbout) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -461,7 +462,7 @@ fun HomeScreen(
                                     modifier = Modifier.padding(top = 2.dp)
                                 ) {
                                     Text(
-                                        text = SimpleDateFormat(stringResource(R.string.date_format), Locale.getDefault()).format(Date()),
+                                        text = SimpleDateFormat(stringResource(R.string.date_format), AppLocaleManager.displayLocale(context)).format(Date()),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -525,7 +526,7 @@ fun HomeScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Timer,
-                                        contentDescription = "专注计时",
+                                        contentDescription = if (AppLocaleManager.isChinese(context)) "专注计时" else "Focus Timer",
                                         tint = if (focusTimerState.isActive) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -549,7 +550,7 @@ fun HomeScreen(
                                 IconButton(onClick = { viewModel.toggleScheduleAdviceSheet(true) }) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "日程建议生成中",
+                                        contentDescription = if (AppLocaleManager.isChinese(context)) "日程建议生成中" else "Generating Schedule Advice",
                                         tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -568,7 +569,7 @@ fun HomeScreen(
                                     IconButton(onClick = { viewModel.toggleScheduleAdviceSheet(true) }) {
                                         Icon(
                                             imageVector = Icons.Rounded.AutoAwesome,
-                                            contentDescription = "日程建议",
+                                            contentDescription = if (AppLocaleManager.isChinese(context)) "日程建议" else "Schedule Advice",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(24.dp)
                                         )
@@ -719,8 +720,8 @@ fun HomeScreen(
                     }
                 }
 
-                // 使用新的 Gooey 悬浮按钮
-                val defaultFabAction = remember { viewModel.getDefaultFabAction() }
+                // 使用优化后的矢量液态悬浮按钮（实时响应默认操作偏好变更）
+                val defaultFabAction by viewModel.defaultFabAction.collectAsState()
                 GooeyExpandableFab(
                     onVoiceClick = { onVoiceClickAction() },
                     onTextInputClick = { onTextInputClickAction() },
@@ -914,9 +915,14 @@ fun HomeScreen(
                         viewModel.importShareToExistingTask(taskId, links, passes, uris) { addedCount ->
                             isImportingShare = false
                             activeSharePayload = null
+                            val isZh = AppLocaleManager.isChinese(context)
                             Toast.makeText(
                                 context,
-                                if (addedCount > 0) "已挂载 $addedCount 项内容到任务" else "未能识别可挂载内容",
+                                if (addedCount > 0) {
+                                    if (isZh) "已挂载 $addedCount 项内容到任务" else "Attached $addedCount items to task"
+                                } else {
+                                    if (isZh) "未能识别可挂载内容" else "No attachable content recognized"
+                                },
                                 Toast.LENGTH_SHORT
                             ).show()
                             if (addedCount > 0) selectedTaskId = taskId
@@ -1077,7 +1083,11 @@ fun HomeScreen(
                         onGenerateSubTasks = { transcript ->
                             viewModel.generateSubTasksWithContext(
                                 task = composite.task,
-                                additionalContext = "参考语音备忘内容：\n$transcript"
+                                additionalContext = if (AppLocaleManager.isChinese(context)) {
+                                    "参考语音备忘内容：\n$transcript"
+                                } else {
+                                    "Reference voice note transcript:\n$transcript"
+                                }
                             )
                         }
                     ),
@@ -1201,7 +1211,11 @@ fun HomeScreen(
                                     visible = true,
                                     status = uiState.agentStatus,
                                     logs = uiState.agentLogs,
-                                    subtitle = "正在解析文本、位置、提醒与子任务",
+                                    subtitle = if (AppLocaleManager.isChinese(context)) {
+                                        "正在解析文本、位置、提醒与子任务"
+                                    } else {
+                                        "Analyzing text, locations, reminders & subtasks"
+                                    },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1211,7 +1225,7 @@ fun HomeScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("取消分析")
+                                Text(if (AppLocaleManager.isChinese(context)) "取消分析" else "Cancel Analysis")
                             }
                         }
                     }
@@ -1369,6 +1383,7 @@ private fun AiErrorDialog(
     onDismiss: () -> Unit,
     onGoToSettings: () -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -1394,7 +1409,12 @@ private fun AiErrorDialog(
             )
         },
         confirmButton = {
-            if (errorMessage.contains("API Key") || errorMessage.contains("设置")) {
+            if (errorMessage.contains("API Key", ignoreCase = true) ||
+                errorMessage.contains("设置") ||
+                errorMessage.contains("Settings", ignoreCase = true) ||
+                errorMessage.contains("configure", ignoreCase = true) ||
+                errorMessage.contains("not set", ignoreCase = true)
+            ) {
                 TextButton(onClick = onGoToSettings) {
                     Text(stringResource(R.string.go_to_settings))
                 }
@@ -1415,13 +1435,21 @@ private fun SpeechErrorDialog(
     onGoToSettings: () -> Unit
 ) {
     // 判断是否需要显示"去设置"按钮
-    val needSettings = errorMessage.contains("设置") || 
-                       errorMessage.contains("API Key") || 
-                       errorMessage.contains("App ID") ||
+    val needSettings = errorMessage.contains("设置") ||
+                       errorMessage.contains("Settings", ignoreCase = true) ||
+                       errorMessage.contains("API Key", ignoreCase = true) ||
+                       errorMessage.contains("App ID", ignoreCase = true) ||
                        errorMessage.contains("未配置") ||
+                       errorMessage.contains("not configured", ignoreCase = true) ||
                        errorMessage.contains("权限") ||
-                       errorMessage.contains("充值")
+                       errorMessage.contains("permission", ignoreCase = true) ||
+                       errorMessage.contains("充值") ||
+                       errorMessage.contains("quota", ignoreCase = true) ||
+                       errorMessage.contains("exhausted", ignoreCase = true) ||
+                       errorMessage.contains("Secret", ignoreCase = true) ||
+                       errorMessage.contains("Token", ignoreCase = true)
     
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -1603,14 +1631,15 @@ private fun checkMissingPermissions(
     context: android.content.Context,
     includeAutoStart: Boolean = false
 ): List<MissingPermission> {
+    val isZh = AppLocaleManager.isChinese(context)
     val missing = mutableListOf<MissingPermission>()
 
     // 通知权限
     if (!PermissionHelper.hasNotificationPermission(context)) {
         missing.add(
             MissingPermission(
-                name = "通知权限",
-                description = "显示提醒通知",
+                name = if (isZh) "通知权限" else "Notifications",
+                description = if (isZh) "显示提醒通知" else "Display reminder notifications",
                 settingsIntent = PermissionHelper.getNotificationSettingsIntent(context)
             )
         )
@@ -1621,8 +1650,8 @@ private fun checkMissingPermissions(
         if (!PermissionHelper.canScheduleExactAlarms(context)) {
             missing.add(
                 MissingPermission(
-                    name = "精确闹钟权限",
-                    description = "设置精确的提醒时间",
+                    name = if (isZh) "精确闹钟权限" else "Alarms & Reminders",
+                    description = if (isZh) "设置精确的提醒时间" else "Trigger reminders at exact times",
                     settingsIntent = PermissionHelper.getExactAlarmSettingsIntent(context)
                 )
             )
@@ -1634,8 +1663,8 @@ private fun checkMissingPermissions(
         if (!PermissionHelper.hasBackgroundActivityPermission(context)) {
             missing.add(
                 MissingPermission(
-                    name = "后台弹出界面",
-                    description = "在后台弹出提醒界面",
+                    name = if (isZh) "后台弹出界面" else "Background Pop-up",
+                    description = if (isZh) "在后台弹出提醒界面" else "Show full-screen reminders from background",
                     settingsIntent = PermissionHelper.getBackgroundActivitySettingsIntent(context)
                 )
             )
@@ -1646,8 +1675,8 @@ private fun checkMissingPermissions(
     if (!PermissionHelper.hasLockScreenPermission(context)) {
         missing.add(
             MissingPermission(
-                name = "锁屏显示",
-                description = "在锁屏界面显示提醒",
+                name = if (isZh) "锁屏显示" else "Show on Lock Screen",
+                description = if (isZh) "在锁屏界面显示提醒" else "Display reminders while locked",
                 settingsIntent = PermissionHelper.getLockScreenSettingsIntent(context)
             )
         )
@@ -1657,8 +1686,8 @@ private fun checkMissingPermissions(
     if (includeAutoStart && PermissionHelper.hasAutoStartSettings(context)) {
         missing.add(
             MissingPermission(
-                name = "自启动权限",
-                description = "后台被清理后仍能收到提醒",
+                name = if (isZh) "自启动权限" else "Auto-start",
+                description = if (isZh) "后台被清理后仍能收到提醒" else "Keep reminders working after background cleanup",
                 settingsIntent = PermissionHelper.getAutoStartSettingsIntent(context)
             )
         )
@@ -1692,6 +1721,7 @@ private fun PermissionCheckDialog(
     onDismiss: () -> Unit,
     onGoToSettings: (MissingPermission) -> Unit
 ) {
+    val isZh = AppLocaleManager.isChinese(LocalContext.current)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -1704,7 +1734,7 @@ private fun PermissionCheckDialog(
         },
         title = {
             Text(
-                text = "需要开启权限",
+                text = if (isZh) "需要开启权限" else "Permissions Required",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -1714,7 +1744,7 @@ private fun PermissionCheckDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "为确保提醒功能正常工作，请开启以下权限：",
+                    text = if (isZh) "为确保提醒功能正常工作，请开启以下权限：" else "Please grant the following permissions to ensure reminders arrive reliably:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1743,7 +1773,7 @@ private fun PermissionCheckDialog(
                             )
                         }
                         Text(
-                            text = "去开启",
+                            text = if (isZh) "去开启" else "Enable",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )

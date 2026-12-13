@@ -10,6 +10,7 @@ import com.litetask.app.R
 import com.litetask.app.data.local.AppDatabase
 import com.litetask.app.data.model.Task
 import com.litetask.app.data.model.TaskType
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.runBlocking
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -22,17 +23,22 @@ import java.util.Locale
 class GanttWidgetService : RemoteViewsService() {
     
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-        return GanttRemoteViewsFactory(applicationContext)
+        return GanttRemoteViewsFactory(AppLocaleManager.localizedContext(applicationContext))
     }
 }
 
 class GanttRemoteViewsFactory(
-    private val context: Context
+    private val rawContext: Context
 ) : RemoteViewsService.RemoteViewsFactory {
-    
+
+    private val context: Context
+        get() = AppLocaleManager.localizedContext(rawContext)
+
     private var tasks: List<com.litetask.app.data.model.TaskDetailComposite> = emptyList()
-    private val dateTimeFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val dateTimeFormat: SimpleDateFormat
+        get() = SimpleDateFormat("MM/dd HH:mm", AppLocaleManager.displayLocale(rawContext))
+    private val timeFormat: SimpleDateFormat
+        get() = SimpleDateFormat("HH:mm", AppLocaleManager.displayLocale(rawContext))
     
     override fun onCreate() {
         loadData()
@@ -212,7 +218,7 @@ class GanttRemoteViewsFactory(
         
         return if (sameDay) {
             // 同一天：显示日期 + 时间范围
-            val dateStr = SimpleDateFormat("MM/dd", Locale.getDefault()).format(startTime)
+            val dateStr = SimpleDateFormat("MM/dd", AppLocaleManager.displayLocale(rawContext)).format(startTime)
             val startTimeStr = timeFormat.format(startTime)
             val endTimeStr = timeFormat.format(deadline)
             "$dateStr $startTimeStr - $endTimeStr"

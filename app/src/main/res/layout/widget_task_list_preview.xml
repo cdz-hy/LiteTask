@@ -89,7 +89,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="完成项目周报"
+                    android:text="@string/widget_preview_list_task1"
                     android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -160,7 +160,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Kotlin 协程学习"
+                    android:text="@string/widget_preview_list_task2"
                     android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -225,7 +225,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="发送周报邮件"
+                    android:text="@string/widget_preview_list_task3"
                     android:textColor="@color/on_surface_variant"
                     android:textSize="12sp"
                     android:textStyle="bold"

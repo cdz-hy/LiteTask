@@ -11,6 +11,7 @@ import android.widget.RemoteViews
 import com.litetask.app.MainActivity
 import com.litetask.app.R
 import com.litetask.app.data.local.AppDatabase
+import com.litetask.app.util.AppLocaleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,7 +61,8 @@ class GanttWidgetProvider : AppWidgetProvider() {
                     val (done, total) = dao.getTodayTasksProgress()
                     
                     val views = RemoteViews(context.packageName, R.layout.widget_gantt)
-                    val progressText = context.getString(R.string.widget_progress_format, done, total)
+                    val progressText = AppLocaleManager.localizedContext(context)
+                        .getString(R.string.widget_progress_format, done, total)
                     views.setTextViewText(R.id.progress_badge, progressText)
                     
                     appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views)
@@ -109,10 +111,14 @@ class GanttWidgetProvider : AppWidgetProvider() {
             try {
                 val dao = AppDatabase.getInstance(context).taskDao()
                 val (done, total) = dao.getTodayTasksProgress()
-                val progressText = context.getString(R.string.widget_progress_format, done, total)
+                val progressText = AppLocaleManager.localizedContext(context)
+                    .getString(R.string.widget_progress_format, done, total)
                 views.setTextViewText(R.id.progress_badge, progressText)
             } catch (e: Exception) {
-                views.setTextViewText(R.id.progress_badge, "0/0 完成")
+                views.setTextViewText(
+                R.id.progress_badge,
+                AppLocaleManager.localizedContext(context).getString(R.string.widget_progress_format, 0, 0)
+            )
             }
         }
         

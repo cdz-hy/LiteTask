@@ -25,6 +25,8 @@ import com.litetask.app.data.model.TaskComponentEntity
 import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.data.model.UserProfileHistoryEntity
 import com.litetask.app.data.model.VoiceNoteData
+import com.litetask.app.data.model.canonicalKey
+import com.litetask.app.util.AppLocaleManager
 import com.litetask.app.util.AttachmentStorageHelper
 import com.litetask.app.util.BackupArchiveHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -162,14 +164,21 @@ class BackupRepository @Inject constructor(
     ): RestoreResult {
         return try {
             val backupData = gson.fromJson(json, BackupData::class.java)
-                ?: return RestoreResult.Error(IllegalArgumentException("备份文件内容无效"))
+                ?: return RestoreResult.Error(
+                    IllegalArgumentException(
+                        if (AppLocaleManager.isChinese(context)) "备份文件内容无效" else "Invalid backup file content"
+                    )
+                )
             
             // 1. Restore Categories
             val categoryIdMap = mutableMapOf<Long, Long>() // Old ID -> New ID
             val existingCategories = categoryDao.getAllCategoriesSync()
             
             backupData.categories.forEach { importedCategory ->
-                val existing = existingCategories.find { it.name == importedCategory.name }
+                val importedKey = importedCategory.canonicalKey()
+                val existing = existingCategories.find {
+                    it.name == importedCategory.name || it.canonicalKey() == importedKey
+                }
                 if (existing != null) {
                     categoryIdMap[importedCategory.id] = existing.id
                 } else {

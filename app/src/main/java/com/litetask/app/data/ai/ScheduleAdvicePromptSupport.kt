@@ -11,7 +11,9 @@ import com.litetask.app.data.model.TaskComponentRegistry
 import com.litetask.app.data.model.TaskDetailComposite
 import com.litetask.app.data.model.UserLocationEntity
 import com.litetask.app.data.model.UserProfileHistoryEntity
+import com.litetask.app.data.model.displayName
 import com.litetask.app.data.model.sortedByOrder
+import com.litetask.app.util.AppLocaleManager
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,11 +26,13 @@ import java.util.Locale
 internal object ScheduleAdvicePromptSupport {
 
     private val FULL_DATETIME_FMT: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.CHINA)
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
     private val SHORT_DATETIME_FMT: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA)
-    private val HEADER_NOW_FMT: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
+    private val HEADER_NOW_FMT_ZH: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm EEEE", Locale.CHINESE)
+    private val HEADER_NOW_FMT_EN: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm EEEE", Locale.ENGLISH)
 
     fun formatDateTime(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
         if (epochMillis <= 0L) return ""
@@ -41,7 +45,8 @@ internal object ScheduleAdvicePromptSupport {
     }
 
     fun formatHeaderNow(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(HEADER_NOW_FMT)
+        val fmt = if (AppLocaleManager.isChinese()) HEADER_NOW_FMT_ZH else HEADER_NOW_FMT_EN
+        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(fmt)
     }
 
     fun flattenSnippet(raw: String?, maxChars: Int = 60): String {
@@ -65,13 +70,14 @@ internal object ScheduleAdvicePromptSupport {
         includeDetails: Boolean = false,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): JsonObject {
+        val isZh = AppLocaleManager.isChinese()
         val t = composite.task
         val overdue = !t.isDone && t.deadline in 1..nowMillis
         val routeDest = extractRouteDestination(composite)
         return JsonObject().apply {
             addProperty("id", t.id)
             addProperty("title", t.title)
-            addProperty("category", composite.category?.name ?: "默认")
+            addProperty("category", composite.category?.displayName(isZh) ?: if (isZh) "默认" else "Default")
             addProperty("start_time", formatDateTime(t.startTime, zoneId))
             addProperty("deadline", formatDateTime(t.deadline, zoneId))
             addProperty("is_pinned", t.isPinned)
@@ -142,6 +148,7 @@ internal object ScheduleAdvicePromptSupport {
         anchoredLocations: List<UserLocationEntity>
     ): JsonObject? {
         if (profile == null && anchoredLocations.isEmpty()) return null
+        val isZh = AppLocaleManager.isChinese()
         return JsonObject().apply {
             if (profile != null) {
                 addProperty("completionRate", profile.completionRate)
@@ -152,7 +159,7 @@ internal object ScheduleAdvicePromptSupport {
                 addProperty("delayIndex", profile.delayIndex)
                 addProperty("planAbility", profile.planAbility)
                 addProperty("stressLevel", profile.stressLevel)
-                addProperty("stressScaleNote", "1轻松~5压力极大")
+                addProperty("stressScaleNote", if (isZh) "1轻松~5压力极大" else "1 relaxed ~ 5 extreme stress")
                 addProperty("executionRhythm", profile.executionRhythm ?: "")
                 addProperty("aiTone", profile.aiTone ?: "")
                 addProperty("personality", profile.personality ?: "")
@@ -162,7 +169,7 @@ internal object ScheduleAdvicePromptSupport {
                     anchoredLocations.forEach { loc ->
                         add(JsonObject().apply {
                             addProperty("name", loc.name)
-                            addProperty("locationType", loc.locationType)
+                            addProperty("locationType", UserLocationEntity.localizedTypeLabel(loc.locationType, isZh))
                             if (loc.address.isNotBlank()) addProperty("address", loc.address)
                             if (loc.longitude != 0.0 || loc.latitude != 0.0) {
                                 addProperty("longitude", loc.longitude)
@@ -179,25 +186,37 @@ internal object ScheduleAdvicePromptSupport {
         profile: UserProfileHistoryEntity?,
         anchoredLocations: List<UserLocationEntity>
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val profilePart = if (profile != null) {
-            buildString {
-                append("用户画像: 完成率${(profile.completionRate * 100).toInt()}%, 拖延率${(profile.delayedRate * 100).toInt()}%, ")
-                append("身份:${profile.identity ?: "未知"}, 行业:${profile.industry ?: "未知"}, ")
-                append("出行偏好:${profile.travelPreference ?: "未知"}, 拖延指数:${profile.delayIndex}/5, ")
-                append("规划能力:${profile.planAbility}/5, 当前压力:${profile.stressLevel}/5(1轻松~5极大), ")
-                append("执行节奏:${profile.executionRhythm ?: "未知"}, 推荐沟通语气:${profile.aiTone ?: "默认"}, ")
-                append("特征:${profile.personality ?: "无"}")
+            if (isZh) {
+                buildString {
+                    append("用户画像: 完成率${(profile.completionRate * 100).toInt()}%, 拖延率${(profile.delayedRate * 100).toInt()}%, ")
+                    append("身份:${profile.identity ?: "未知"}, 行业:${profile.industry ?: "未知"}, ")
+                    append("出行偏好:${profile.travelPreference ?: "未知"}, 拖延指数:${profile.delayIndex}/5, ")
+                    append("规划能力:${profile.planAbility}/5, 当前压力:${profile.stressLevel}/5(1轻松~5极大), ")
+                    append("执行节奏:${profile.executionRhythm ?: "未知"}, 推荐沟通语气:${profile.aiTone ?: "默认"}, ")
+                    append("特征:${profile.personality ?: "无"}")
+                }
+            } else {
+                buildString {
+                    append("User Profile: Completion ${(profile.completionRate * 100).toInt()}%, Delay Rate ${(profile.delayedRate * 100).toInt()}%, ")
+                    append("Role: ${profile.identity ?: "Unknown"}, Industry: ${profile.industry ?: "Unknown"}, ")
+                    append("Travel Pref: ${profile.travelPreference ?: "Unknown"}, Procrastination: ${profile.delayIndex}/5, ")
+                    append("Planning: ${profile.planAbility}/5, Stress: ${profile.stressLevel}/5 (1 relaxed ~ 5 high), ")
+                    append("Rhythm: ${profile.executionRhythm ?: "Unknown"}, Preferred Tone: ${profile.aiTone ?: "Default"}, ")
+                    append("Traits: ${profile.personality ?: "None"}")
+                }
             }
         } else {
-            "暂无用户画像"
+            if (isZh) "暂无用户画像" else "No user profile yet"
         }
 
         if (anchoredLocations.isEmpty()) return profilePart
         val locPart = anchoredLocations.joinToString("; ") { loc ->
             val addr = loc.address.takeIf { it.isNotBlank() }?.let { "($it)" } ?: ""
-            "${loc.locationType}:${loc.name}$addr"
+            "${UserLocationEntity.localizedTypeLabel(loc.locationType, isZh)}:${loc.name}$addr"
         }
-        return "$profilePart\n常用锚定地点: $locPart"
+        return if (isZh) "$profilePart\n常用锚定地点: $locPart" else "$profilePart\nAnchored Locations: $locPart"
     }
 
     fun formatTasksForDirectPrompt(
@@ -206,18 +225,26 @@ internal object ScheduleAdvicePromptSupport {
         nowMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         if (upcoming.isEmpty() && overdue.isEmpty()) {
-            return "当前没有未来未完成任务或已逾期未处理任务。"
+            return if (isZh) "当前没有未来未完成任务或已逾期未处理任务。"
+            else "No upcoming or overdue incomplete tasks."
         }
         val sb = StringBuilder()
         if (overdue.isNotEmpty()) {
-            sb.appendLine("【已逾期未完成任务（共${overdue.size}条）】")
-            overdue.forEach { sb.appendLine(formatSingleCompositeLine(it, nowMillis, isOverdue = true, zoneId = zoneId)) }
+            sb.appendLine(
+                if (isZh) "【已逾期未完成任务（共${overdue.size}条）】"
+                else "[Overdue Tasks (${overdue.size})]"
+            )
+            overdue.forEach { sb.appendLine(formatSingleCompositeLine(it, nowMillis, isOverdue = true, zoneId = zoneId, isZh = isZh)) }
         }
         if (upcoming.isNotEmpty()) {
             if (sb.isNotEmpty()) sb.appendLine()
-            sb.appendLine("【未来未完成任务（共${upcoming.size}条）】")
-            upcoming.forEach { sb.appendLine(formatSingleCompositeLine(it, nowMillis, isOverdue = false, zoneId = zoneId)) }
+            sb.appendLine(
+                if (isZh) "【未来未完成任务（共${upcoming.size}条）】"
+                else "[Upcoming Tasks (${upcoming.size})]"
+            )
+            upcoming.forEach { sb.appendLine(formatSingleCompositeLine(it, nowMillis, isOverdue = false, zoneId = zoneId, isZh = isZh)) }
         }
         return sb.toString().trimEnd()
     }
@@ -226,31 +253,34 @@ internal object ScheduleAdvicePromptSupport {
         composite: TaskDetailComposite,
         nowMillis: Long,
         isOverdue: Boolean,
-        zoneId: ZoneId
+        zoneId: ZoneId,
+        isZh: Boolean = AppLocaleManager.isChinese()
     ): String {
         val t = composite.task
-        val cat = composite.category?.name ?: "默认"
+        val cat = composite.category?.displayName(isZh) ?: if (isZh) "默认" else "Default"
         val tags = mutableListOf<String>()
-        if (t.isPinned) tags += "置顶"
+        if (t.isPinned) tags += if (isZh) "置顶" else "Pinned"
         if (isOverdue && t.deadline > 0L) {
             val hrs = ((nowMillis - t.deadline) / 3600_000L).coerceAtLeast(1L)
-            tags += "已逾期${hrs}小时"
+            tags += if (isZh) "已逾期${hrs}小时" else "Overdue ${hrs}h"
         }
         if (composite.subTasks.isNotEmpty()) {
-            tags += "子任务${composite.subTasks.count { it.isCompleted }}/${composite.subTasks.size}"
+            val subPrefix = if (isZh) "子任务" else "Subtasks "
+            tags += "$subPrefix${composite.subTasks.count { it.isCompleted }}/${composite.subTasks.size}"
         }
         extractRouteDestination(composite)?.let { dest ->
-            tags += "路线目的地:$dest"
+            tags += if (isZh) "路线目的地:$dest" else "Dest:$dest"
         }
         if (composite.reminders.isNotEmpty()) {
-            tags += "提醒${composite.reminders.size}个"
+            tags += if (isZh) "提醒${composite.reminders.size}个" else "${composite.reminders.size} reminders"
         }
         if (t.totalFocusSeconds > 0L) {
-            tags += "已专注${t.totalFocusSeconds / 60L}分"
+            tags += if (isZh) "已专注${t.totalFocusSeconds / 60L}分" else "Focused ${t.totalFocusSeconds / 60L}m"
         }
         val snippet = flattenSnippet(t.description, 45)
         val tagSuffix = if (tags.isNotEmpty()) " [${tags.joinToString(", ")}]" else ""
-        val descSuffix = if (snippet.isNotEmpty()) " 备注:$snippet" else ""
+        val notePrefix = if (isZh) " 备注:" else " Note:"
+        val descSuffix = if (snippet.isNotEmpty()) "$notePrefix$snippet" else ""
         return "- [id=${t.id}] [$cat] ${t.title} (${formatDateTime(t.startTime, zoneId)} ~ ${formatDateTime(t.deadline, zoneId)})$tagSuffix$descSuffix"
     }
 
@@ -258,18 +288,24 @@ internal object ScheduleAdvicePromptSupport {
         sessions: List<FocusSessionEntity>,
         completedRecent: List<TaskDetailComposite>
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val focusPart = if (sessions.isNotEmpty()) {
             val totalMin = sessions.sumOf { it.actualSeconds } / 60L
-            val avgMin = totalMin.toDouble() / sessions.size
-            "近14天专注${sessions.size}次，累计${totalMin}分钟，单次均值${String.format(Locale.US, "%.1f", avgMin)}分钟。"
+            val avgMin = String.format(Locale.US, "%.1f", totalMin.toDouble() / sessions.size)
+            if (isZh) "近14天专注${sessions.size}次，累计${totalMin}分钟，单次均值${avgMin}分钟。"
+            else "Past 14d focus: ${sessions.size} sessions, ${totalMin}m total (avg ${avgMin}m). "
         } else {
-            "近14天暂无专注计时记录。"
+            if (isZh) "近14天暂无专注计时记录。" else "No focus timer sessions in past 14d. "
         }
         val completedPart = if (completedRecent.isNotEmpty()) {
-            val sampleTitles = completedRecent.take(5).joinToString("、") { "「${it.task.title}」" }
-            "近14天已完成${completedRecent.size}项任务（如$sampleTitles）。"
+            val sep = if (isZh) "、" else ", "
+            val sampleTitles = completedRecent.take(5).joinToString(sep) {
+                if (isZh) "「${it.task.title}」" else "'${it.task.title}'"
+            }
+            if (isZh) "近14天已完成${completedRecent.size}项任务（如$sampleTitles）。"
+            else "Completed ${completedRecent.size} tasks in past 14d (e.g. $sampleTitles)."
         } else {
-            "近14天暂无已完成任务。"
+            if (isZh) "近14天暂无已完成任务。" else "No tasks completed in past 14d."
         }
         return "$focusPart$completedPart"
     }
@@ -278,11 +314,17 @@ internal object ScheduleAdvicePromptSupport {
         currentDate: String,
         toneHint: String?
     ): String {
-        val toneLine = if (!toneHint.isNullOrBlank() && toneHint != "默认") {
-            "\n6. **沟通语气**: 建议内容请贴合用户偏好语气「$toneHint」，同时保证指令清晰、可直接行动。"
+        val isZh = AppLocaleManager.isChinese()
+        val hasCustomTone = !toneHint.isNullOrBlank() &&
+            toneHint != "默认" &&
+            !toneHint.equals("Default", ignoreCase = true)
+        val toneLine = if (hasCustomTone) {
+            if (isZh) "\n6. **沟通语气**: 建议内容请贴合用户偏好语气「$toneHint」，同时保证指令清晰、可直接行动。"
+            else "\n6. **Communication Tone**: Match the user's preferred tone '$toneHint' while keeping instructions clear and actionable."
         } else ""
 
-        return """
+        return if (isZh) {
+            """
             # 核心输出规则 (当前时间: $currentDate)
             1. **禁止 Emoji**: 严禁在任何输出字段中使用表情符号。
             2. **隐藏数字 ID**: 严禁在 `content`、`info`、`task_title`、`topic`、`advice_type` 等用户可见文本中写任务 ID，必须使用【任务标题】指代；ID 仅可出现在 `task_id` 与 `related_task_ids` 结构化字段中，且不可编造未出现过的任务 ID。
@@ -324,7 +366,52 @@ internal object ScheduleAdvicePromptSupport {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+            # Output Rules (Current Time: $currentDate)
+            1. **No Emoji**: Never include emojis in any output field.
+            2. **Hide Numeric IDs**: Never write numeric task IDs inside user-facing text fields (`content`, `info`, `task_title`, `topic`, `advice_type`). Refer to tasks by [Task Title]; use IDs only inside `task_id` and `related_task_ids`, and never invent IDs.
+            3. **Counts & Linking**:
+               - When tasks are non-empty: generate **2 to 5** high-value `short_term` items and **1 to 3** `long_term` items.
+               - If there are no incomplete or overdue tasks at all, immediately return `{"short_term":[],"long_term":[]}` without inventing tasks.
+               - Set `"task_id": 123` for single-task items; use `"task_id": null` with `"related_task_ids": [123, 456]` for multi-task coordination.
+            4. **Time Validity**: Any `suggested_start` / `suggested_deadline` must use `"yyyy-MM-dd HH:mm"`, be >= `$currentDate`, and have `suggested_start < suggested_deadline`; otherwise omit or set `null`.
+            5. **Action Enum & Focus Alignment**:
+               - Allowed `action_type` values: `DECOMPOSE`, `RESCHEDULE`, `ROUTE`, `FOCUS`, `DETAIL`, `NONE`.
+               - When `action_type` is `FOCUS`, include integer `"suggested_focus_minutes"` (e.g. `25`, `45`).
+               - Write all user-facing values (`task_title`, `advice_type`, `content`, `info`, `topic`, `urgency`) in clear, natural English. Completed tasks are reference-only; never recommend them as open action items.$toneLine
+
+            # Output JSON Schema (Return ONLY raw JSON; NEVER wrap in Markdown code fences)
+            {
+              "short_term": [
+                {
+                  "task_id": 123,
+                  "related_task_ids": [123],
+                  "task_title": "Task title or coordination theme",
+                  "advice_type": "Action Plan | Route Plan | Schedule Coordination | Overdue Recovery",
+                  "content": "Specific, actionable guidance",
+                  "info": "Supporting note (e.g. 45m focus block, avoid rush hour)",
+                  "action_type": "DECOMPOSE | RESCHEDULE | ROUTE | FOCUS | DETAIL | NONE",
+                  "suggested_start": "yyyy-MM-dd HH:mm",
+                  "suggested_deadline": "yyyy-MM-dd HH:mm",
+                  "suggested_destination": "Destination name (for ROUTE items only)",
+                  "suggested_focus_minutes": 25
+                }
+              ],
+              "long_term": [
+                {
+                  "task_id": 123,
+                  "related_task_ids": [123],
+                  "topic": "Focus task or long-term area",
+                  "advice_type": "Risk Alert | Long-Term Plan | Habit Tip",
+                  "content": "Strategic or pacing recommendation",
+                  "urgency": "High | Medium | Low"
+                }
+              ]
+            }
+            """.trimIndent()
+        }
     }
 
     fun buildAgentSystemPrompt(
@@ -335,23 +422,41 @@ internal object ScheduleAdvicePromptSupport {
         toneHint: String? = null,
         extraToolInstructions: String = ""
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val envSteps = buildList {
-            if (hasCalendarAccess) {
-                add("- 系统日历权限已就绪：可调用 `get_system_calendar_events` 读取外部日程占用，并与 `find_free_time_slots` 交叉排查冲突、识别真实可用空闲块。")
-            } else {
-                add("- 调用 `find_free_time_slots` 基于已有短时段任务找出今明可用空闲块与潜在时间冲突。")
-            }
-            if (hasAmapKey) {
-                val locNote = if (hasLocationPermission) {
-                    "可通过 `get_weather`(支持多日预报)、`geocode_location`、`calculate_route`(支持 `destination_name` 自动解析且可自动兜底当前定位/常用地)与 `search_nearby_location` 核算天气与通勤风险"
+            if (isZh) {
+                if (hasCalendarAccess) {
+                    add("- 系统日历权限已就绪：可调用 `get_system_calendar_events` 读取外部日程占用，并与 `find_free_time_slots` 交叉排查冲突、识别真实可用空闲块。")
                 } else {
-                    "可通过 `get_weather`(支持地名多日预报)、`geocode_location` 与 `calculate_route`(支持 `destination_name` 与常用出发地兜底) 核算天气与通勤耗时"
+                    add("- 调用 `find_free_time_slots` 基于已有短时段任务找出今明可用空闲块与潜在时间冲突。")
                 }
-                add("- 若任务涉及跨地点出行，优先依据画像 `travelPreference` 选择 `mode`，并$locNote。")
+                if (hasAmapKey) {
+                    val locNote = if (hasLocationPermission) {
+                        "可通过 `get_weather`(支持多日预报)、`geocode_location`、`calculate_route`(支持 `destination_name` 自动解析且可自动兜底当前定位/常用地)与 `search_nearby_location` 核算天气与通勤风险"
+                    } else {
+                        "可通过 `get_weather`(支持地名多日预报)、`geocode_location` 与 `calculate_route`(支持 `destination_name` 与常用出发地兜底) 核算天气与通勤耗时"
+                    }
+                    add("- 若任务涉及跨地点出行，优先依据画像 `travelPreference` 选择 `mode`，并$locNote。")
+                }
+            } else {
+                if (hasCalendarAccess) {
+                    add("- System calendar access is enabled: call `get_system_calendar_events` alongside `find_free_time_slots` to identify conflicts and true free windows.")
+                } else {
+                    add("- Call `find_free_time_slots` to find free time blocks and overlaps for today and tomorrow.")
+                }
+                if (hasAmapKey) {
+                    val locNote = if (hasLocationPermission) {
+                        "use `get_weather`, `geocode_location`, `calculate_route`, and `search_nearby_location`"
+                    } else {
+                        "use `get_weather`, `geocode_location`, and `calculate_route`"
+                    }
+                    add("- For tasks requiring travel, respect `travelPreference` from profile and $locNote to check weather and commute duration.")
+                }
             }
         }.joinToString("\n            ")
 
-        return """
+        return if (isZh) {
+            """
             # Role: LiteTask 首席日程规划官 (当前时间: $currentDate)
 
             你是一位严谨且注重落地执行力的日程管理专家。
@@ -365,7 +470,24 @@ internal object ScheduleAdvicePromptSupport {
             - 已逾期任务若仍可执行应给出止损与 `RESCHEDULE` / `DECOMPOSE` / `FOCUS` 建议，若大概率过时可提示及时清理。
 
             ${buildSharedOutputAndConstraintRules(currentDate, toneHint)}
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+            # Role: LiteTask Chief Schedule Planner (Current Time: $currentDate)
+
+            You are a pragmatic, execution-focused personal schedule planning advisor.
+
+            # Planning Principles & Tool Workflow
+            - Start by calling `get_user_profile`, `get_incomplete_tasks`, and `get_overdue_tasks` to understand user traits, overdue backlog, and upcoming commitments.
+            - Call `get_focus_and_energy_pattern` to identify peak 30-day energy windows and place demanding tasks into high-energy free slots.
+            - Use `get_task_details` when full notes, subtasks, components, or reminder details are needed.
+            - Use `search_task_history` for realistic duration estimates and `get_previous_schedule_advice` to avoid repeating recent recommendations.
+            ${if (envSteps.isNotBlank()) envSteps else ""}${if (extraToolInstructions.isNotBlank()) "\n            $extraToolInstructions" else ""}
+            - For overdue tasks, propose concrete recovery via `RESCHEDULE`, `DECOMPOSE`, or `FOCUS`, or suggest cleanup if stale.
+
+            ${buildSharedOutputAndConstraintRules(currentDate, toneHint)}
+            """.trimIndent()
+        }
     }
 
     fun buildDirectUserPrompt(
@@ -379,16 +501,26 @@ internal object ScheduleAdvicePromptSupport {
         focusEnergyText: String = "",
         weatherText: String = ""
     ): String {
+        val isZh = AppLocaleManager.isChinese()
         val optionalSections = listOfNotNull(
-            calendarContextText.takeIf { it.isNotBlank() }?.let { "系统日历占用:\n$it" },
-            freeSlotsText.takeIf { it.isNotBlank() }?.let { "今明可用时间与冲突分析:\n$it" },
-            focusEnergyText.takeIf { it.isNotBlank() }?.let { "专注精力节律:\n$it" },
-            weatherText.takeIf { it.isNotBlank() }?.let { "近期天气:\n$it" }
+            calendarContextText.takeIf { it.isNotBlank() }?.let {
+                if (isZh) "系统日历占用:\n$it" else "System Calendar Busy Events:\n$it"
+            },
+            freeSlotsText.takeIf { it.isNotBlank() }?.let {
+                if (isZh) "今明可用时间与冲突分析:\n$it" else "Free Time Slots & Conflicts:\n$it"
+            },
+            focusEnergyText.takeIf { it.isNotBlank() }?.let {
+                if (isZh) "专注精力节律:\n$it" else "Focus Energy Rhythm:\n$it"
+            },
+            weatherText.takeIf { it.isNotBlank() }?.let {
+                if (isZh) "近期天气:\n$it" else "Recent Weather Forecast:\n$it"
+            }
         ).joinToString("\n\n")
 
         val extraBlock = if (optionalSections.isNotEmpty()) "\n\n$optionalSections" else ""
 
-        return """
+        return if (isZh) {
+            """
             当前时间: $currentDate
             $profileText
             近期执行概览: $recentFocusText$extraBlock
@@ -397,20 +529,33 @@ internal object ScheduleAdvicePromptSupport {
             $tasksText
 
             ${buildSharedOutputAndConstraintRules(currentDate, toneHint)}
-        """.trimIndent()
+            """.trimIndent()
+        } else {
+            """
+            Current Time: $currentDate
+            $profileText
+            Recent Execution Overview: $recentFocusText$extraBlock
+
+            Upcoming & Overdue Tasks:
+            $tasksText
+
+            ${buildSharedOutputAndConstraintRules(currentDate, toneHint)}
+            """.trimIndent()
+        }
     }
 
     fun parseAdviceJson(content: String): Result<Pair<String, String>> {
+        val isZh = AppLocaleManager.isChinese()
         return try {
             val cleaned = stripMarkdownFences(content)
             val jsonStr = extractOuterJsonObject(cleaned)
             val root = JsonParser.parseString(jsonStr)
             if (!root.isJsonObject) {
-                throw IllegalArgumentException("JSON 根节点必须是对象")
+                throw IllegalArgumentException(if (isZh) "JSON 根节点必须是对象" else "JSON root must be an object")
             }
             val json = root.asJsonObject
             if (!json.has("short_term") && !json.has("long_term")) {
-                throw IllegalArgumentException("JSON 缺少 short_term 或 long_term 字段")
+                throw IllegalArgumentException(if (isZh) "JSON 缺少 short_term 或 long_term 字段" else "JSON missing short_term or long_term")
             }
 
             val shortTerm = normalizeAdviceArray(json.get("short_term")).toString()
@@ -418,7 +563,8 @@ internal object ScheduleAdvicePromptSupport {
 
             Result.success(shortTerm to longTerm)
         } catch (e: Exception) {
-            Result.failure(Exception("分析结果解析失败: ${e.message}"))
+            val prefix = if (isZh) "分析结果解析失败" else "Failed to parse schedule advice"
+            Result.failure(Exception("$prefix: ${e.message}"))
         }
     }
 
@@ -433,7 +579,9 @@ internal object ScheduleAdvicePromptSupport {
         val start = content.indexOf('{')
         val end = content.lastIndexOf('}')
         if (start == -1 || end == -1 || end <= start) {
-            throw IllegalArgumentException("未找到有效 JSON 对象")
+            throw IllegalArgumentException(
+                if (AppLocaleManager.isChinese()) "未找到有效 JSON 对象" else "No valid JSON object found"
+            )
         }
         return content.substring(start, end + 1)
     }

@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.litetask.app.util.AppLocaleManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -37,21 +38,33 @@ class AndroidSttProvider @Inject constructor(
 
     override fun getProviderId(): String = PROVIDER_ID
     override fun getProviderName(): String = "Android STT"
-    override fun getDescription(): String = "Android 系统内置语音识别"
+    override fun getDescription(): String =
+        if (AppLocaleManager.isChinese(context)) "Android 系统内置语音识别"
+        else "Android Built-in Speech Recognition"
     override fun getRequiredCredentials(): List<CredentialField> = emptyList()
 
     override suspend fun validateCredentials(credentials: Map<String, String>): Result<Boolean> {
         return if (SpeechRecognizer.isRecognitionAvailable(context)) {
             Result.success(true)
         } else {
-            Result.failure(Exception("当前设备不支持原生语音识别"))
+            Result.failure(
+                Exception(
+                    if (AppLocaleManager.isChinese(context)) "当前设备不支持原生语音识别"
+                    else "Built-in speech recognition is unavailable on this device"
+                )
+            )
         }
     }
 
     override fun startRecognition(credentials: Map<String, String>): Flow<SpeechRecognitionResult> = callbackFlow {
         // 1. 严格检查可用性
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            trySend(SpeechRecognitionResult.Error("UNAVAILABLE", "设备不支持语音识别，请检查是否安装了 Google App 或其他语音引擎"))
+            val msg = if (AppLocaleManager.isChinese(context)) {
+                "设备不支持语音识别，请检查是否安装了 Google App 或其他语音引擎"
+            } else {
+                "Speech recognition is unavailable. Please ensure Google App or another speech engine is installed."
+            }
+            trySend(SpeechRecognitionResult.Error("UNAVAILABLE", msg))
             close()
             return@callbackFlow
         }
@@ -83,7 +96,7 @@ class AndroidSttProvider @Inject constructor(
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     // 跟随系统语言，避免中文无法识别英文或反之
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, AppLocaleManager.displayLocale(context))
                     // 必须开启部分结果返回，否则无法实时显示
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     // 增加最大结果数，提高准确率（虽然我们只取第一个）
@@ -120,15 +133,16 @@ class AndroidSttProvider @Inject constructor(
                         }
 
                         // 将错误码转换为可读信息
+                        val isZh = AppLocaleManager.isChinese(context)
                         val message = when(error) {
-                            SpeechRecognizer.ERROR_AUDIO -> "音频录制错误"
-                            SpeechRecognizer.ERROR_CLIENT -> "客户端错误" // 常见于被其他应用抢占或快速重启
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "麦克风权限不足"
-                            SpeechRecognizer.ERROR_NETWORK -> "网络连接失败"
-                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "网络超时"
-                            SpeechRecognizer.ERROR_SERVER -> "服务器错误"
-                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "识别服务忙"
-                            else -> "未知错误 ($error)"
+                            SpeechRecognizer.ERROR_AUDIO -> if (isZh) "音频录制错误" else "Audio recording error"
+                            SpeechRecognizer.ERROR_CLIENT -> if (isZh) "客户端错误" else "Client error" // 常见于被其他应用抢占或快速重启
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> if (isZh) "麦克风权限不足" else "Microphone permission required"
+                            SpeechRecognizer.ERROR_NETWORK -> if (isZh) "网络连接失败" else "Network connection failed"
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (isZh) "网络超时" else "Network timeout"
+                            SpeechRecognizer.ERROR_SERVER -> if (isZh) "服务器错误" else "Server error"
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> if (isZh) "识别服务忙" else "Speech recognizer busy"
+                            else -> if (isZh) "未知错误 ($error)" else "Unknown error ($error)"
                         }
 
                         Log.e(TAG, "Speech Error: $error - $message")
@@ -179,7 +193,8 @@ class AndroidSttProvider @Inject constructor(
                 recognizer.startListening(intent)
 
             } catch (e: Exception) {
-                trySend(SpeechRecognitionResult.Error("INIT_FAIL", "初始化失败: ${e.message}"))
+                val msg = if (AppLocaleManager.isChinese(context)) "初始化失败: ${e.message}" else "Initialization failed: ${e.message}"
+                trySend(SpeechRecognitionResult.Error("INIT_FAIL", msg))
                 Log.e(TAG, "Init failed", e)
             }
         }

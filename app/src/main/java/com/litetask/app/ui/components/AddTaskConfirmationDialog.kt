@@ -45,6 +45,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.litetask.app.data.model.Category
 import com.litetask.app.ui.util.ColorUtils
+import androidx.compose.ui.platform.LocalContext
+import com.litetask.app.data.model.displayName
+import com.litetask.app.util.AppLocaleManager
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
@@ -521,7 +524,11 @@ private fun OriginalVoiceCard(voiceText: String) {
             }
             if (hasOverflow || expanded) {
                 Text(
-                    text = if (expanded) "收起原文" else "展开全文",
+                    text = if (expanded) {
+                        if (AppLocaleManager.isChinese(LocalContext.current)) "收起原文" else "Collapse"
+                    } else {
+                        if (AppLocaleManager.isChinese(LocalContext.current)) "展开全文" else "Expand"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
@@ -723,7 +730,7 @@ private fun AITaskCard(
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = category?.name ?: getTaskTypeName(task.type),
+                                text = category?.displayName(AppLocaleManager.isChinese(LocalContext.current)) ?: getTaskTypeName(task.type),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
@@ -821,7 +828,8 @@ private fun AITaskCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "原计划: ${formatSmartTime(originalTask.startTime, originalTask.deadline)}",
+                            text = (if (AppLocaleManager.isChinese(LocalContext.current)) "原计划: " else "Was: ") +
+                                formatSmartTime(originalTask.startTime, originalTask.deadline),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -871,7 +879,7 @@ private fun AITaskCard(
                                     )
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "移除提醒",
+                                        contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "移除提醒" else "Remove reminder",
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                                         modifier = Modifier
                                             .padding(start = 4.dp)
@@ -911,15 +919,17 @@ private fun AITaskCard(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
+                                    val isZh = AppLocaleManager.isChinese(LocalContext.current)
                                     Text(
-                                        text = "已拆解 ${subTasks.size} 个子任务",
+                                        text = if (isZh) "已拆解 ${subTasks.size} 个子任务" else "${subTasks.size} Subtasks",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = extendedColors.textPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
+                                val isZhAction = AppLocaleManager.isChinese(LocalContext.current)
                                 Text(
-                                    text = if (isAddingSubTask) "收起" else "+ 添加",
+                                    text = if (isAddingSubTask) (if (isZhAction) "收起" else "Collapse") else (if (isZhAction) "+ 添加" else "+ Add"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = primaryColor,
                                     fontWeight = FontWeight.Medium,
@@ -945,7 +955,7 @@ private fun AITaskCard(
                                     )
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "删除子任务",
+                                        contentDescription = if (AppLocaleManager.isChinese(LocalContext.current)) "删除子任务" else "Delete subtask",
                                         tint = extendedColors.textTertiary,
                                         modifier = Modifier
                                             .size(16.dp)
@@ -966,7 +976,12 @@ private fun AITaskCard(
                                     OutlinedTextField(
                                         value = draftStepText,
                                         onValueChange = { draftStepText = it },
-                                        placeholder = { Text("输入新步骤...", fontSize = 12.sp) },
+                                        placeholder = {
+                                            Text(
+                                                if (AppLocaleManager.isChinese(LocalContext.current)) "输入新步骤..." else "New step...",
+                                                fontSize = 12.sp
+                                            )
+                                        },
                                         singleLine = true,
                                         textStyle = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.weight(1f)
@@ -983,7 +998,7 @@ private fun AITaskCard(
                                         enabled = draftStepText.isNotBlank(),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("确定", fontSize = 12.sp)
+                                        Text(if (AppLocaleManager.isChinese(LocalContext.current)) "确定" else "Add", fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -1018,7 +1033,11 @@ private fun AITaskCard(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "共 ${routeCandidates.size} 个候选地点 · 点击切换",
+                                    text = if (AppLocaleManager.isChinese(LocalContext.current)) {
+                                        "共 ${routeCandidates.size} 个候选地点 · 点击切换"
+                                    } else {
+                                        "${routeCandidates.size} candidate places · Tap to switch"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     fontWeight = FontWeight.Medium
@@ -1127,8 +1146,9 @@ private fun getTaskTypeName(type: TaskType): String {
 }
 
 private fun formatSmartTime(start: Long, end: Long): String {
-    val sdfDate = SimpleDateFormat("MM/dd", Locale.getDefault())
-    val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val locale = AppLocaleManager.displayLocale()
+    val sdfDate = SimpleDateFormat("MM/dd", locale)
+    val sdfTime = SimpleDateFormat("HH:mm", locale)
 
     val startStr = "${sdfDate.format(Date(start))} ${sdfTime.format(Date(start))}"
     val endStr = if (end > 0 && end < Long.MAX_VALUE) {

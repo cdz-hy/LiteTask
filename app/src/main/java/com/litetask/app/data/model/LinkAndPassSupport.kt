@@ -1,5 +1,6 @@
 package com.litetask.app.data.model
 
+import com.litetask.app.util.AppLocaleManager
 import java.net.URI
 import java.util.Locale
 
@@ -9,13 +10,19 @@ import java.util.Locale
  */
 object LinkAndPassSupport {
 
-    enum class LinkCategory(val code: String, val label: String) {
-        WEB("WEB", "网页"),
-        CODE("CODE", "代码库"),
-        DOC("DOC", "在线文档"),
-        VIDEO("VIDEO", "视频"),
-        SHOP("SHOP", "电商"),
-        DEEPLINK("DEEPLINK", "应用直达");
+    enum class LinkCategory(val code: String, val labelZh: String, val labelEn: String) {
+        WEB("WEB", "网页", "Web"),
+        CODE("CODE", "代码库", "Code"),
+        DOC("DOC", "在线文档", "Doc"),
+        VIDEO("VIDEO", "视频", "Video"),
+        SHOP("SHOP", "电商", "Shop"),
+        DEEPLINK("DEEPLINK", "应用直达", "App Link");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(raw: String?): LinkCategory =
@@ -23,13 +30,19 @@ object LinkAndPassSupport {
         }
     }
 
-    enum class AccessPassType(val code: String, val label: String) {
-        MEETING("MEETING", "会议号"),
-        PICKUP("PICKUP", "取件码"),
-        TICKET("TICKET", "车次/票务"),
-        VERIFY("VERIFY", "预约核销"),
-        SEAT("SEAT", "考场/座位"),
-        OTHER("OTHER", "凭证码");
+    enum class AccessPassType(val code: String, val labelZh: String, val labelEn: String) {
+        MEETING("MEETING", "会议号", "Meeting ID"),
+        PICKUP("PICKUP", "取件码", "Pickup Code"),
+        TICKET("TICKET", "车次/票务", "Ticket"),
+        VERIFY("VERIFY", "预约核销", "Booking Code"),
+        SEAT("SEAT", "考场/座位", "Seat / Exam"),
+        OTHER("OTHER", "凭证码", "Passcode");
+
+        val label: String
+            get() = localizedLabel()
+
+        fun localizedLabel(isChinese: Boolean = AppLocaleManager.isChinese()): String =
+            if (isChinese) labelZh else labelEn
 
         companion object {
             fun fromCode(raw: String?): AccessPassType =
@@ -83,40 +96,44 @@ object LinkAndPassSupport {
         }.getOrElse { normalized.substringAfter("://").substringBefore('/').ifBlank { normalized } }
     }
 
-    fun resolveBrandMeta(url: String, explicitCategory: String? = null): BrandVisualMeta {
+    fun resolveBrandMeta(
+        url: String,
+        explicitCategory: String? = null,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): BrandVisualMeta {
         val normalized = normalizeLaunchUrl(url)
         val scheme = normalized.substringBefore("://", "").lowercase(Locale.ROOT)
         val host = extractHostDisplay(normalized).lowercase(Locale.ROOT)
 
         val matched = when {
             host.contains("github.com") -> BrandVisualMeta("GH", "GitHub", 0xFF24292F, LinkCategory.CODE)
-            host.contains("gitee.com") -> BrandVisualMeta("码", "Gitee", 0xFFC71D23, LinkCategory.CODE)
+            host.contains("gitee.com") -> BrandVisualMeta(if (isChinese) "码" else "GE", "Gitee", 0xFFC71D23, LinkCategory.CODE)
             host.contains("gitlab") -> BrandVisualMeta("GL", "GitLab", 0xFFFC6D26, LinkCategory.CODE)
-            host.contains("docs.qq.com") -> BrandVisualMeta("文", "腾讯文档", 0xFF1E6FFF, LinkCategory.DOC)
+            host.contains("docs.qq.com") -> BrandVisualMeta(if (isChinese) "文" else "TD", if (isChinese) "腾讯文档" else "Tencent Docs", 0xFF1E6FFF, LinkCategory.DOC)
             host.contains("feishu.cn") || host.contains("larkoffice.com") ->
-                BrandVisualMeta("飞", "飞书文档", 0xFF00D6B9, LinkCategory.DOC)
+                BrandVisualMeta(if (isChinese) "飞" else "FS", if (isChinese) "飞书文档" else "Feishu / Lark", 0xFF00D6B9, LinkCategory.DOC)
             host.contains("notion.so") || host.contains("notion.site") ->
                 BrandVisualMeta("N", "Notion", 0xFF191919, LinkCategory.DOC)
-            host.contains("yuque.com") -> BrandVisualMeta("雀", "语雀", 0xFF00B96B, LinkCategory.DOC)
-            host.contains("shimo.im") -> BrandVisualMeta("石", "石墨文档", 0xFF4C596B, LinkCategory.DOC)
+            host.contains("yuque.com") -> BrandVisualMeta(if (isChinese) "雀" else "YQ", if (isChinese) "语雀" else "Yuque", 0xFF00B96B, LinkCategory.DOC)
+            host.contains("shimo.im") -> BrandVisualMeta(if (isChinese) "石" else "SM", if (isChinese) "石墨文档" else "Shimo", 0xFF4C596B, LinkCategory.DOC)
             host.contains("bilibili.com") || host.contains("b23.tv") ->
-                BrandVisualMeta("B", "B站", 0xFFFB7299, LinkCategory.VIDEO)
+                BrandVisualMeta("B", if (isChinese) "B站" else "Bilibili", 0xFFFB7299, LinkCategory.VIDEO)
             host.contains("youtube.com") || host.contains("youtu.be") ->
                 BrandVisualMeta("YT", "YouTube", 0xFFFF0000, LinkCategory.VIDEO)
-            host.contains("zhihu.com") -> BrandVisualMeta("知", "知乎", 0xFF0066FF, LinkCategory.DOC)
+            host.contains("zhihu.com") -> BrandVisualMeta(if (isChinese) "知" else "ZH", if (isChinese) "知乎" else "Zhihu", 0xFF0066FF, LinkCategory.DOC)
             host.contains("taobao.com") || host.contains("tmall.com") || host.contains("tb.cn") ->
-                BrandVisualMeta("淘", "淘宝", 0xFFFF5000, LinkCategory.SHOP)
-            host.contains("jd.com") -> BrandVisualMeta("京", "京东", 0xFFE1251B, LinkCategory.SHOP)
+                BrandVisualMeta(if (isChinese) "淘" else "TB", if (isChinese) "淘宝" else "Taobao", 0xFFFF5000, LinkCategory.SHOP)
+            host.contains("jd.com") -> BrandVisualMeta(if (isChinese) "京" else "JD", if (isChinese) "京东" else "JD.com", 0xFFE1251B, LinkCategory.SHOP)
             host.contains("meeting.tencent.com") || scheme == "wemeet" ->
-                BrandVisualMeta("会", "腾讯会议", 0xFF006EFF, LinkCategory.DEEPLINK)
+                BrandVisualMeta(if (isChinese) "会" else "VM", if (isChinese) "腾讯会议" else "Tencent Meeting", 0xFF006EFF, LinkCategory.DEEPLINK)
             host.contains("zoom.us") || scheme == "zoomus" ->
                 BrandVisualMeta("Z", "Zoom", 0xFF2D8CFF, LinkCategory.DEEPLINK)
             scheme.isNotBlank() && scheme != "http" && scheme != "https" ->
                 BrandVisualMeta("App", scheme.uppercase(Locale.ROOT).take(3), 0xFF6750A4, LinkCategory.DEEPLINK)
             else -> {
-                val badge = host.firstOrNull()?.uppercaseChar()?.toString() ?: "链"
+                val badge = host.firstOrNull()?.uppercaseChar()?.toString() ?: if (isChinese) "链" else "W"
                 val category = LinkCategory.fromCode(explicitCategory)
-                BrandVisualMeta(badge, host.ifBlank { "网页链接" }, 0xFF0B57D0, category)
+                BrandVisualMeta(badge, host.ifBlank { if (isChinese) "网页链接" else "Web Link" }, 0xFF0B57D0, category)
             }
         }
         return if (!explicitCategory.isNullOrBlank()) {
@@ -185,31 +202,47 @@ object LinkAndPassSupport {
     }
 
     /**
-     * 从短信/会议邀请/订单文案中兜底提取常见凭证码（会议号、取件码、车次票务、核销码）。
+     * 从短信/会议邀请/订单文案中兜底提取常见凭证码（会议号、取件码、车次票务、核销码，同时兼容中英文文案）。
      */
-    fun extractPassesFallbackFromText(rawText: String): List<AccessPassData> {
+    fun extractPassesFallbackFromText(
+        rawText: String,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): List<AccessPassData> {
         if (rawText.isBlank()) return emptyList()
         val results = mutableListOf<AccessPassData>()
         val seenCodes = HashSet<String>()
 
-        // 1. 会议号 + 可选密码
+        // 1. 会议号 + 可选密码 (supports CN & EN: Meeting ID / Zoom / Teams / 腾讯会议)
         val meetingRegex = Regex(
-            """(腾讯会议|Zoom|飞书会议|钉钉会议|Teams|会议号?)[:：\s#]*(\d[\d\s-]{6,14}\d)"""
+            """(腾讯会议|Zoom|飞书会议|钉钉会议|Teams|Google Meet|Meeting\s*ID|会议号?)[:：\s#]*(\d[\d\s-]{6,14}\d)""",
+            RegexOption.IGNORE_CASE
         )
-        val pwdRegex = Regex("""(?:入会)?(?:密码|口令|pwd|password)[:：\s]*([A-Za-z0-9]{4,8})""", RegexOption.IGNORE_CASE)
+        val pwdRegex = Regex(
+            """(?:入会)?(?:密码|口令|passcode|pin|pwd|password)[:：\s]*([A-Za-z0-9]{4,12})""",
+            RegexOption.IGNORE_CASE
+        )
         meetingRegex.findAll(rawText).forEach { m ->
-            val provider = m.groupValues[1].takeIf { !it.startsWith("会议") } ?: "线上会议"
+            val rawProvider = m.groupValues[1].trim()
+            val isGeneric = rawProvider.startsWith("会议") || rawProvider.equals("Meeting ID", ignoreCase = true) ||
+                rawProvider.equals("Meeting", ignoreCase = true)
+            val provider = if (isGeneric) (if (isChinese) "线上会议" else "Online Meeting") else rawProvider
             val code = m.groupValues[2].trim().replace(Regex("\\s+"), " ")
             val normalizedKey = code.replace(" ", "").replace("-", "")
             if (seenCodes.add("M:$normalizedKey")) {
-                val pwd = pwdRegex.find(rawText)?.groupValues?.getOrNull(1)?.let { "密码 $it" }
+                val pwd = pwdRegex.find(rawText)?.groupValues?.getOrNull(1)?.let {
+                    if (isChinese) "密码 $it" else "Passcode $it"
+                }
                 val actionUrl = URL_REGEX.find(rawText)?.groupValues?.getOrNull(1)
                     ?.let(::normalizeLaunchUrl)
-                    ?.takeIf { it.contains("meeting", ignoreCase = true) || it.contains("zoom", ignoreCase = true) }
+                    ?.takeIf {
+                        it.contains("meeting", ignoreCase = true) ||
+                            it.contains("zoom", ignoreCase = true) ||
+                            it.contains("teams", ignoreCase = true)
+                    }
                 results.add(
                     AccessPassData(
                         passType = AccessPassType.MEETING.code,
-                        title = if (provider == "线上会议") "线上会议" else "$provider 会议",
+                        title = if (isGeneric) provider else if (isChinese) "$provider 会议" else "$provider Meeting",
                         primaryCode = code,
                         secondarySecret = pwd,
                         providerName = provider,
@@ -219,18 +252,19 @@ object LinkAndPassSupport {
             }
         }
 
-        // 2. 快递取件码
+        // 2. 快递取件码 (CN & EN pickup code / locker code)
         val pickupRegex = Regex(
-            """(菜鸟驿站|丰巢快递柜?|蜂巢|妈妈驿站|快递柜|驿站|中通|圆通|申通|韵达|顺丰|京东快递|极兔)?[^\n]{0,12}?(?:取件码|提货码|取货码|取件号)[:：\s#]*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z0-9]{4,12})"""
+            """(菜鸟驿站|丰巢快递柜?|蜂巢|妈妈驿站|快递柜|驿站|中通|圆通|申通|韵达|顺丰|京东快递|极兔|Amazon Locker|Parcel Locker|FedEx|UPS|DHL)?[^\n]{0,16}?(?:取件码|提货码|取货码|取件号|Pickup\s*Code|Locker\s*Code)[:：\s#]*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z0-9]{4,12})""",
+            RegexOption.IGNORE_CASE
         )
         pickupRegex.findAll(rawText).forEach { m ->
-            val provider = m.groupValues[1].trim().ifBlank { "快递驿站" }
+            val provider = m.groupValues[1].trim().ifBlank { if (isChinese) "快递驿站" else "Parcel Pickup" }
             val code = m.groupValues[2].trim()
             if (seenCodes.add("P:${code.uppercase(Locale.ROOT)}")) {
                 results.add(
                     AccessPassData(
                         passType = AccessPassType.PICKUP.code,
-                        title = "$provider 取件",
+                        title = if (isChinese) "$provider 取件" else "$provider Pickup",
                         primaryCode = code,
                         providerName = provider
                     )
@@ -255,23 +289,28 @@ object LinkAndPassSupport {
                 results.add(
                     AccessPassData(
                         passType = AccessPassType.TICKET.code,
-                        title = "$trainNo 次列车",
+                        title = if (isChinese) "$trainNo 次列车" else "Train $trainNo",
                         primaryCode = if (seat.isNotBlank()) "$trainNo · $seat" else trainNo,
                         secondarySecret = gate.takeIf { it.isNotBlank() },
-                        providerName = "12306 / 铁路出行"
+                        providerName = if (isChinese) "12306 / 铁路出行" else "12306 / Rail"
                     )
                 )
             }
         }
 
-        // 4. 核销码 / 取餐码 / 预约码 / 座位号
+        // 4. 核销码 / 取餐码 / 预约码 / 座位号 / Booking / Confirmation code
         val verifyRegex = Regex(
-            """(核销码|取餐码|预约码|入场码|取票码|考场座位|座位号)[:：\s#]*([A-Za-z0-9-]{3,16})"""
+            """(核销码|取餐码|预约码|入场码|取票码|考场座位|座位号|Confirmation\s*Code|Booking\s*Code|Entry\s*Code|Order\s*Code|Seat\s*No\.?)[:：\s#]*([A-Za-z0-9-]{3,16})""",
+            RegexOption.IGNORE_CASE
         )
         verifyRegex.findAll(rawText).forEach { m ->
-            val label = m.groupValues[1]
+            val label = m.groupValues[1].trim()
             val code = m.groupValues[2].trim()
-            val passType = if (label.contains("座")) AccessPassType.SEAT else AccessPassType.VERIFY
+            val passType = if (label.contains("座") || label.contains("Seat", ignoreCase = true)) {
+                AccessPassType.SEAT
+            } else {
+                AccessPassType.VERIFY
+            }
             if (seenCodes.add("V:${code.uppercase(Locale.ROOT)}")) {
                 results.add(
                     AccessPassData(
@@ -289,14 +328,17 @@ object LinkAndPassSupport {
     /**
      * 从任务组件集合抽取强提醒 / 通知栏展示与一键动作所需的最关键摘要。
      */
-    fun extractReminderSummary(components: List<TaskComponent>): ReminderComponentSummary {
+    fun extractReminderSummary(
+        components: List<TaskComponent>,
+        isChinese: Boolean = AppLocaleManager.isChinese()
+    ): ReminderComponentSummary {
         val pass = components.filterIsInstance<TaskComponent.AccessPassComponent>().firstOrNull()?.data
         val route = components.filterIsInstance<TaskComponent.AMapComponent>().firstOrNull()?.data
         val link = components.filterIsInstance<TaskComponent.LinkComponent>().firstOrNull()?.data
 
         val highlightLine = when {
             pass != null -> buildString {
-                val typeLabel = AccessPassType.fromCode(pass.passType).label
+                val typeLabel = AccessPassType.fromCode(pass.passType).localizedLabel(isChinese)
                 append(pass.title.ifBlank { typeLabel })
                 append(" ")
                 append(pass.primaryCode)
@@ -305,8 +347,12 @@ object LinkAndPassSupport {
                 }
             }
             route != null -> {
-                val eta = AMapRouteSupport.formatDurationShort(route.estimatedDurationSec)
-                if (eta != null) "目的地: ${route.endName} (约$eta)" else "目的地: ${route.endName}"
+                val eta = AMapRouteSupport.formatDurationShort(route.estimatedDurationSec, isChinese)
+                if (isChinese) {
+                    if (eta != null) "目的地: ${route.endName} ($eta)" else "目的地: ${route.endName}"
+                } else {
+                    if (eta != null) "Dest: ${route.endName} ($eta)" else "Dest: ${route.endName}"
+                }
             }
             link != null -> "🔗 ${extractHostDisplay(link.url)}"
             else -> null
