@@ -317,6 +317,8 @@
     <string name="notification_channel_normal_desc">Standard task schedule and deadline reminders</string>
     <string name="notification_channel_urgent_name">Urgent Task Alerts</string>
     <string name="notification_channel_urgent_desc">Full-screen alerts and sound notifications for urgent tasks</string>
+    <string name="notification_channel_daily_advice_name">Daily Schedule Advice</string>
+    <string name="notification_channel_daily_advice_desc">Scheduled background AI daily schedule planning summaries</string>
 
     <!-- Permissions -->
     <string name="permission_alarm_title">Exact Alarm Permission Required</string>

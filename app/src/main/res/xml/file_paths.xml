@@ -9,4 +9,7 @@
     <cache-path
         name="camera_cache"
         path="camera_temp/" />
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
 </paths>

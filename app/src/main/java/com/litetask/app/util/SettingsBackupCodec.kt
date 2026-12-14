@@ -384,7 +384,12 @@ object SettingsBackupCodec {
                 scheduleAdviceUseCalendar = allPrefs["schedule_advice_use_calendar"] as? Boolean,
                 appLanguage = (allPrefs[AppLocaleManager.KEY_APP_LANGUAGE] as? String)
                     ?.let { AppLocaleManager.normalizePreference(it) }
-                    ?.takeIf { allPrefs[AppLocaleManager.KEY_APP_LANGUAGE] != null }
+                    ?.takeIf { allPrefs[AppLocaleManager.KEY_APP_LANGUAGE] != null },
+                autoCheckUpdateEnabled = allPrefs["auto_check_update_enabled"] as? Boolean,
+                dailyAdviceAutoEnabled = allPrefs["daily_advice_auto_enabled"] as? Boolean,
+                dailyAdviceNotifyEnabled = allPrefs["daily_advice_notify_enabled"] as? Boolean,
+                dailyAdviceScheduleHour = (allPrefs["daily_advice_schedule_hour"] as? Number)?.toInt(),
+                dailyAdviceScheduleMinute = (allPrefs["daily_advice_schedule_minute"] as? Number)?.toInt()
             ).takeIf { countPreferenceItems(it) > 0 }
         } else {
             null
@@ -574,6 +579,15 @@ object SettingsBackupCodec {
             prefs.appLanguage?.trim()?.lowercase()?.takeIf { it in AppLocaleManager.VALID_MODES }?.let {
                 putPref(AppLocaleManager.KEY_APP_LANGUAGE, it)
             }
+            putPref("auto_check_update_enabled", prefs.autoCheckUpdateEnabled)
+            putPref("daily_advice_auto_enabled", prefs.dailyAdviceAutoEnabled)
+            putPref("daily_advice_notify_enabled", prefs.dailyAdviceNotifyEnabled)
+            prefs.dailyAdviceScheduleHour?.let { hour ->
+                putPref("daily_advice_schedule_hour", hour.coerceIn(0, 23))
+            }
+            prefs.dailyAdviceScheduleMinute?.let { minute ->
+                putPref("daily_advice_schedule_minute", minute.coerceIn(0, 59))
+            }
         }
 
         return updates to SettingsImportStats(
@@ -621,7 +635,12 @@ object SettingsBackupCodec {
             prefs.calendarSyncReminders,
             prefs.icsExportIncludeDone,
             prefs.scheduleAdviceUseCalendar,
-            prefs.appLanguage
+            prefs.appLanguage,
+            prefs.autoCheckUpdateEnabled,
+            prefs.dailyAdviceAutoEnabled,
+            prefs.dailyAdviceNotifyEnabled,
+            prefs.dailyAdviceScheduleHour,
+            prefs.dailyAdviceScheduleMinute
         )
         return fields.count { it != null }
     }

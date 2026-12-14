@@ -71,7 +71,12 @@ class SettingsBackupCodecTest {
             calendarPullDaysAhead = 14,
             calendarSyncReminders = false,
             icsExportIncludeDone = false,
-            scheduleAdviceUseCalendar = false
+            scheduleAdviceUseCalendar = false,
+            autoCheckUpdateEnabled = false,
+            dailyAdviceAutoEnabled = true,
+            dailyAdviceNotifyEnabled = false,
+            dailyAdviceScheduleHour = 7,
+            dailyAdviceScheduleMinute = 30
         )
     )
 
@@ -94,7 +99,7 @@ class SettingsBackupCodecTest {
         assertTrue(plain.summary.hasCustomEndpoint)
         assertEquals(3, plain.summary.configuredAiProviders.size)
         assertEquals(2, plain.summary.configuredSpeechProviders.size)
-        assertEquals(21, plain.summary.preferenceItemCount)
+        assertEquals(26, plain.summary.preferenceItemCount)
     }
 
     @Test
@@ -152,6 +157,11 @@ class SettingsBackupCodecTest {
             "show_timeline_search_bar" to false,
             "merge_timeline_expired_tasks" to true,
             "enable_ai_destination" to true,
+            "auto_check_update_enabled" to false,
+            "daily_advice_auto_enabled" to true,
+            "daily_advice_notify_enabled" to true,
+            "daily_advice_schedule_hour" to 21,
+            "daily_advice_schedule_minute" to 45,
             "calendar_target_id" to 99L, // device-specific, must not be exported
             "widget_filter_12" to "TODAY" // device-specific, must not be exported
         )
@@ -166,6 +176,10 @@ class SettingsBackupCodecTest {
         assertNull(exported.credentials?.aiApiKeys?.get("xiaomi"))
         assertEquals("app123", exported.credentials?.speechCredentials?.get("xunfei-rtasr")?.get("appId"))
         assertEquals(true, exported.preferences?.enableAiDestination)
+        assertEquals(false, exported.preferences?.autoCheckUpdateEnabled)
+        assertEquals(true, exported.preferences?.dailyAdviceAutoEnabled)
+        assertEquals(21, exported.preferences?.dailyAdviceScheduleHour)
+        assertEquals(45, exported.preferences?.dailyAdviceScheduleMinute)
 
         val targetExistingPrefs = mapOf<String, Any?>(
             "api_key_xiaomi" to "existing-xiaomi-key",
@@ -178,7 +192,9 @@ class SettingsBackupCodecTest {
                 defaultFabAction = "invalid_action",
                 deadlineUrgentHours = 72,
                 deadlineSoonHours = 24, // invalid: urgent >= soon
-                calendarPullDaysAhead = 999
+                calendarPullDaysAhead = 999,
+                dailyAdviceScheduleHour = 99,
+                dailyAdviceScheduleMinute = -5
             )
         )
 
@@ -196,6 +212,10 @@ class SettingsBackupCodecTest {
         assertFalse("Existing AMap key must not be wiped", updates.containsKey("amap_key"))
         assertFalse("Invalid FAB action should be ignored", updates.containsKey("default_fab_action"))
         assertEquals(365, updates["calendar_pull_days_ahead"])
+        assertEquals(false, updates["auto_check_update_enabled"])
+        assertEquals(true, updates["daily_advice_auto_enabled"])
+        assertEquals(23, updates["daily_advice_schedule_hour"])
+        assertEquals(0, updates["daily_advice_schedule_minute"])
         assertFalse("Invalid urgent/soon pair should not be written out of order", updates.containsKey("deadline_urgent_hours"))
         assertTrue(stats.restoredCredentialCount >= 3)
         assertTrue(stats.restoredPreferenceCount >= 3)

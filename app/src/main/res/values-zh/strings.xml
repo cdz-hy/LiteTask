@@ -317,6 +317,8 @@
     <string name="notification_channel_normal_desc">普通任务的到期前提醒</string>
     <string name="notification_channel_urgent_name">紧急任务提醒</string>
     <string name="notification_channel_urgent_desc">紧急任务的强提醒和声音通知</string>
+    <string name="notification_channel_daily_advice_name">每日日程规划建议</string>
+    <string name="notification_channel_daily_advice_desc">每日后台定时生成的 AI 日程规划与行动建议通知</string>
 
     <!-- 权限相关 -->
     <string name="permission_alarm_title">需要精确闹钟权限</string>

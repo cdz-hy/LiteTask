@@ -111,6 +111,19 @@ class PreferenceManager @Inject constructor(
         private const val KEY_DEFAULT_HOME_VIEW = "default_home_view"
         private const val KEY_SHOW_TIMELINE_SEARCH_BAR = "show_timeline_search_bar"
         private const val KEY_MERGE_TIMELINE_EXPIRED_TASKS = "merge_timeline_expired_tasks"
+        private const val KEY_AUTO_CHECK_UPDATE_ENABLED = "auto_check_update_enabled"
+        private const val KEY_IGNORED_UPDATE_VERSION = "ignored_update_version"
+        private const val KEY_LAST_AUTO_UPDATE_CHECK_AT = "last_auto_update_check_at"
+        private const val KEY_DAILY_ADVICE_AUTO_ENABLED = "daily_advice_auto_enabled"
+        private const val KEY_DAILY_ADVICE_NOTIFY_ENABLED = "daily_advice_notify_enabled"
+        private const val KEY_DAILY_ADVICE_SCHEDULE_HOUR = "daily_advice_schedule_hour"
+        private const val KEY_DAILY_ADVICE_SCHEDULE_MINUTE = "daily_advice_schedule_minute"
+        private const val KEY_DAILY_ADVICE_LAST_RUN_DATE = "daily_advice_last_run_date"
+        private const val KEY_DAILY_ADVICE_LAST_RUN_AT = "daily_advice_last_run_at"
+        private const val KEY_DAILY_ADVICE_LAST_RUN_STATUS = "daily_advice_last_run_status"
+        private const val KEY_DAILY_ADVICE_LAST_RUN_ERROR = "daily_advice_last_run_error"
+        const val DEFAULT_DAILY_ADVICE_HOUR = 8
+        const val DEFAULT_DAILY_ADVICE_MINUTE = 0
         const val DEFAULT_FAB_ACTION = "voice"  // voice, text, manual
         const val DEFAULT_HOME_VIEW = "timeline"  // timeline, gantt, deadline
         
@@ -699,6 +712,99 @@ class PreferenceManager @Inject constructor(
         prefs.edit().putBoolean(KEY_LOCATION_FOOTPRINT_ENABLED, enabled).apply()
     }
 
+    // ========== 应用更新检查偏好 ==========
+
+    fun isAutoCheckUpdateEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_CHECK_UPDATE_ENABLED, true)
+    }
+
+    fun setAutoCheckUpdateEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE_ENABLED, enabled).apply()
+    }
+
+    fun getIgnoredUpdateVersion(): String {
+        return prefs.getString(KEY_IGNORED_UPDATE_VERSION, "") ?: ""
+    }
+
+    fun setIgnoredUpdateVersion(version: String) {
+        prefs.edit().putString(KEY_IGNORED_UPDATE_VERSION, version.trim()).apply()
+    }
+
+    fun getLastAutoUpdateCheckAt(): Long {
+        return prefs.getLong(KEY_LAST_AUTO_UPDATE_CHECK_AT, 0L)
+    }
+
+    fun setLastAutoUpdateCheckAt(timestamp: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_UPDATE_CHECK_AT, timestamp).apply()
+    }
+
+    // ========== 每日后台日程规划定时偏好 ==========
+
+    fun isDailyAdviceAutoEnabled(): Boolean {
+        return prefs.getBoolean(KEY_DAILY_ADVICE_AUTO_ENABLED, false)
+    }
+
+    fun setDailyAdviceAutoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_ADVICE_AUTO_ENABLED, enabled).apply()
+    }
+
+    fun isDailyAdviceNotifyEnabled(): Boolean {
+        return prefs.getBoolean(KEY_DAILY_ADVICE_NOTIFY_ENABLED, true)
+    }
+
+    fun setDailyAdviceNotifyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_ADVICE_NOTIFY_ENABLED, enabled).apply()
+    }
+
+    fun getDailyAdviceScheduleHour(): Int {
+        return prefs.getInt(KEY_DAILY_ADVICE_SCHEDULE_HOUR, DEFAULT_DAILY_ADVICE_HOUR).coerceIn(0, 23)
+    }
+
+    fun setDailyAdviceScheduleHour(hour: Int) {
+        prefs.edit().putInt(KEY_DAILY_ADVICE_SCHEDULE_HOUR, hour.coerceIn(0, 23)).apply()
+    }
+
+    fun getDailyAdviceScheduleMinute(): Int {
+        return prefs.getInt(KEY_DAILY_ADVICE_SCHEDULE_MINUTE, DEFAULT_DAILY_ADVICE_MINUTE).coerceIn(0, 59)
+    }
+
+    fun setDailyAdviceScheduleMinute(minute: Int) {
+        prefs.edit().putInt(KEY_DAILY_ADVICE_SCHEDULE_MINUTE, minute.coerceIn(0, 59)).apply()
+    }
+
+    fun getDailyAdviceLastRunDate(): String {
+        return prefs.getString(KEY_DAILY_ADVICE_LAST_RUN_DATE, "") ?: ""
+    }
+
+    fun getDailyAdviceLastRunAt(): Long {
+        return prefs.getLong(KEY_DAILY_ADVICE_LAST_RUN_AT, 0L)
+    }
+
+    fun getDailyAdviceLastRunStatus(): String {
+        return prefs.getString(KEY_DAILY_ADVICE_LAST_RUN_STATUS, "") ?: ""
+    }
+
+    fun getDailyAdviceLastRunError(): String {
+        return prefs.getString(KEY_DAILY_ADVICE_LAST_RUN_ERROR, "") ?: ""
+    }
+
+    fun recordDailyAdviceBackgroundRun(
+        dateIso: String,
+        runAtMillis: Long,
+        status: String,
+        error: String = "",
+        markTodayCompleted: Boolean = true
+    ) {
+        val editor = prefs.edit()
+            .putLong(KEY_DAILY_ADVICE_LAST_RUN_AT, runAtMillis)
+            .putString(KEY_DAILY_ADVICE_LAST_RUN_STATUS, status)
+            .putString(KEY_DAILY_ADVICE_LAST_RUN_ERROR, error)
+        if (markTodayCompleted) {
+            editor.putString(KEY_DAILY_ADVICE_LAST_RUN_DATE, dateIso)
+        }
+        editor.apply()
+    }
+
     // ========== 配置与密钥快捷导出 / 导入恢复 ==========
 
     /**
@@ -743,6 +849,11 @@ class PreferenceManager @Inject constructor(
             mergedMap[KEY_CALENDAR_SYNC_REMINDERS] = isCalendarSyncReminders()
             mergedMap[KEY_ICS_EXPORT_INCLUDE_DONE] = isIcsExportIncludeDone()
             mergedMap[KEY_SCHEDULE_ADVICE_USE_CALENDAR] = isScheduleAdviceUseCalendarEnabled()
+            mergedMap[KEY_AUTO_CHECK_UPDATE_ENABLED] = isAutoCheckUpdateEnabled()
+            mergedMap[KEY_DAILY_ADVICE_AUTO_ENABLED] = isDailyAdviceAutoEnabled()
+            mergedMap[KEY_DAILY_ADVICE_NOTIFY_ENABLED] = isDailyAdviceNotifyEnabled()
+            mergedMap[KEY_DAILY_ADVICE_SCHEDULE_HOUR] = getDailyAdviceScheduleHour()
+            mergedMap[KEY_DAILY_ADVICE_SCHEDULE_MINUTE] = getDailyAdviceScheduleMinute()
         }
 
         return SettingsBackupCodec.buildPayloadFromPrefsMap(
