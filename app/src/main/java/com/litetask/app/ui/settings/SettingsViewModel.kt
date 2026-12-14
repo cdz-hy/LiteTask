@@ -22,6 +22,7 @@ import com.litetask.app.data.model.SettingsBackupPayload
 import com.litetask.app.data.model.SettingsBackupSummary
 import com.litetask.app.data.model.SettingsImportStats
 import com.litetask.app.data.repository.CategoryRepository
+import com.litetask.app.reminder.DailyAdviceScheduler
 import com.litetask.app.util.SettingsBackupCodec
 
 @HiltViewModel
@@ -31,6 +32,7 @@ class SettingsViewModel @Inject constructor(
     private val aiProviderFactory: AIProviderFactory,
     private val speechProviderFactory: SpeechProviderFactory,
     private val categoryRepository: CategoryRepository,
+    private val dailyAdviceScheduler: DailyAdviceScheduler,
     val calendarSyncStore: CalendarSyncPreferencesStore
 ) : ViewModel() {
 
@@ -357,6 +359,59 @@ class SettingsViewModel @Inject constructor(
      * 设置列表视图是否合并排列已过期与未过期的未完成任务
      */
     fun setTimelineExpiredMerged(merged: Boolean) = preferenceManager.setTimelineExpiredMerged(merged)
+
+    /**
+     * 获取是否开启启动时自动检查 GitHub 更新
+     */
+    fun isAutoCheckUpdateEnabled(): Boolean = preferenceManager.isAutoCheckUpdateEnabled()
+
+    /**
+     * 设置是否开启启动时自动检查 GitHub 更新
+     */
+    fun setAutoCheckUpdateEnabled(enabled: Boolean) = preferenceManager.setAutoCheckUpdateEnabled(enabled)
+
+    /**
+     * 获取当前已忽略的更新版本号
+     */
+    fun getIgnoredUpdateVersion(): String = preferenceManager.getIgnoredUpdateVersion()
+
+    /**
+     * 清除已忽略的更新版本号
+     */
+    fun clearIgnoredUpdateVersion() = preferenceManager.setIgnoredUpdateVersion("")
+
+    // ========== 每日后台定时日程规划 ==========
+
+    fun isDailyAdviceAutoEnabled(): Boolean = preferenceManager.isDailyAdviceAutoEnabled()
+
+    fun setDailyAdviceAutoEnabled(enabled: Boolean): Long? {
+        preferenceManager.setDailyAdviceAutoEnabled(enabled)
+        return dailyAdviceScheduler.syncSchedule(forceTomorrow = false, checkCatchUp = false)
+    }
+
+    fun isDailyAdviceNotifyEnabled(): Boolean = preferenceManager.isDailyAdviceNotifyEnabled()
+
+    fun setDailyAdviceNotifyEnabled(enabled: Boolean) = preferenceManager.setDailyAdviceNotifyEnabled(enabled)
+
+    fun getDailyAdviceScheduleHour(): Int = preferenceManager.getDailyAdviceScheduleHour()
+
+    fun getDailyAdviceScheduleMinute(): Int = preferenceManager.getDailyAdviceScheduleMinute()
+
+    fun setDailyAdviceScheduleTime(hour: Int, minute: Int): Long? {
+        preferenceManager.setDailyAdviceScheduleHour(hour)
+        preferenceManager.setDailyAdviceScheduleMinute(minute)
+        return dailyAdviceScheduler.syncSchedule(forceTomorrow = false, checkCatchUp = false)
+    }
+
+    fun getNextDailyAdviceTriggerMillis(): Long? = dailyAdviceScheduler.getNextScheduledTriggerMillis()
+
+    fun canScheduleExactDailyAdviceAlarms(): Boolean = dailyAdviceScheduler.canScheduleExactAlarms()
+
+    fun getDailyAdviceLastRunAt(): Long = preferenceManager.getDailyAdviceLastRunAt()
+
+    fun getDailyAdviceLastRunStatus(): String = preferenceManager.getDailyAdviceLastRunStatus()
+
+    fun getDailyAdviceLastRunError(): String = preferenceManager.getDailyAdviceLastRunError()
     
     /**
      * 获取紧急任务时间范围（小时）
@@ -455,6 +510,7 @@ class SettingsViewModel @Inject constructor(
         _appLanguage.value = restoredLanguage
         AppLocaleManager.applyAppLanguage(application, restoredLanguage)
         calendarSyncStore.refresh()
+        dailyAdviceScheduler.syncSchedule(forceTomorrow = false, checkCatchUp = false)
         resetConnectionState()
         resetSpeechConnectionState()
         resetAMapConnectionState()

@@ -200,6 +200,15 @@ fun SettingsScreen(
     var isAiAutoSubTasksEnabled by remember { mutableStateOf(false) }
     var isAiAutoRemindersEnabled by remember { mutableStateOf(true) }
     var isAutoProfileAnalysisEnabled by remember { mutableStateOf(true) }
+    var isDailyAdviceAutoEnabled by remember { mutableStateOf(false) }
+    var isDailyAdviceNotifyEnabled by remember { mutableStateOf(true) }
+    var dailyAdviceHour by remember { mutableStateOf(8) }
+    var dailyAdviceMinute by remember { mutableStateOf(0) }
+    var nextDailyAdviceTriggerMillis by remember { mutableStateOf<Long?>(null) }
+    var dailyAdviceLastRunAt by remember { mutableStateOf(0L) }
+    var dailyAdviceLastRunStatus by remember { mutableStateOf("") }
+    var dailyAdviceLastRunError by remember { mutableStateOf("") }
+    var showDailyAdviceTimeDialog by remember { mutableStateOf(false) }
     
     // ========== 分类管理状态 ==========
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -220,16 +229,44 @@ fun SettingsScreen(
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
     }
+    fun checkNotificationPerm(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
     var hasLocationPermission by remember { mutableStateOf(checkLocationPerm()) }
+    var hasNotificationPermission by remember { mutableStateOf(checkNotificationPerm()) }
+    var canScheduleExactDailyAdvice by remember { mutableStateOf(viewModel.canScheduleExactDailyAdviceAlarms()) }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 hasLocationPermission = checkLocationPerm()
+                hasNotificationPermission = checkNotificationPerm()
+                canScheduleExactDailyAdvice = viewModel.canScheduleExactDailyAdviceAlarms()
+                nextDailyAdviceTriggerMillis = viewModel.getNextDailyAdviceTriggerMillis()
+                dailyAdviceLastRunAt = viewModel.getDailyAdviceLastRunAt()
+                dailyAdviceLastRunStatus = viewModel.getDailyAdviceLastRunStatus()
+                dailyAdviceLastRunError = viewModel.getDailyAdviceLastRunError()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || checkNotificationPerm()
+    }
+    val requestNotificationPermissionIfNeeded = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !checkNotificationPerm()) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -274,6 +311,15 @@ fun SettingsScreen(
         isAiAutoSubTasksEnabled = viewModel.isAiAutoSubTasksEnabled()
         isAiAutoRemindersEnabled = viewModel.isAiAutoRemindersEnabled()
         isAutoProfileAnalysisEnabled = viewModel.isAutoProfileAnalysisEnabled()
+        isDailyAdviceAutoEnabled = viewModel.isDailyAdviceAutoEnabled()
+        isDailyAdviceNotifyEnabled = viewModel.isDailyAdviceNotifyEnabled()
+        dailyAdviceHour = viewModel.getDailyAdviceScheduleHour()
+        dailyAdviceMinute = viewModel.getDailyAdviceScheduleMinute()
+        nextDailyAdviceTriggerMillis = viewModel.getNextDailyAdviceTriggerMillis()
+        canScheduleExactDailyAdvice = viewModel.canScheduleExactDailyAdviceAlarms()
+        dailyAdviceLastRunAt = viewModel.getDailyAdviceLastRunAt()
+        dailyAdviceLastRunStatus = viewModel.getDailyAdviceLastRunStatus()
+        dailyAdviceLastRunError = viewModel.getDailyAdviceLastRunError()
         
         // 加载语音识别凭证
         val savedCredentials = viewModel.getSpeechCredentials(selectedSpeechProvider)
@@ -750,38 +796,20 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             InstantToggleSectionHeader(if (isZh) "AI 能力开关（切换后立即生效）" else "AI Capabilities (Applied Immediately)")
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             // 多模态视觉输入开关（按当前服务商+模型记忆）
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isZh) "支持看图识别（上传图片建任务）" else "Vision Input (Image-to-Task)",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = if (isZh) "开启后可在录入任务或拆解子任务时上传截图或照片让 AI 识别" else "Upload screenshots or photos when creating tasks or breaking down subtasks",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            AiFeatureToggleRow(
+                                title = if (isZh) "支持看图识别（上传图片建任务）" else "Vision Input (Image-to-Task)",
+                                description = if (isZh) "开启后可在录入任务或拆解子任务时上传截图或照片让 AI 识别" else "Upload screenshots or photos when creating tasks or breaking down subtasks",
+                                checked = isMultimodalEnabled,
+                                onCheckedChange = { checked ->
+                                    isMultimodalEnabled = checked
+                                    viewModel.setMultimodalEnabled(selectedAiProvider, selectedAiModel, checked)
                                 }
-                                Switch(
-                                    checked = isMultimodalEnabled,
-                                    onCheckedChange = { checked ->
-                                        isMultimodalEnabled = checked
-                                        viewModel.setMultimodalEnabled(selectedAiProvider, selectedAiModel, checked)
-                                    }
-                                )
-                            }
+                            )
 
-                            Spacer(modifier = Modifier.height(12.dp))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Spacer(modifier = Modifier.height(12.dp))
 
                             // Agent 模式开关
                             AiFeatureToggleRow(
@@ -830,6 +858,64 @@ fun SettingsScreen(
                                 onCheckedChange = { checked ->
                                     isAutoProfileAnalysisEnabled = checked
                                     viewModel.setAutoProfileAnalysisEnabled(checked)
+                                }
+                            )
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            // 每日后台定时日程规划与通知提醒配置
+                            DailyScheduleAdviceSettingsSection(
+                                isZh = isZh,
+                                enabled = isDailyAdviceAutoEnabled,
+                                notifyEnabled = isDailyAdviceNotifyEnabled,
+                                scheduleHour = dailyAdviceHour,
+                                scheduleMinute = dailyAdviceMinute,
+                                nextTriggerMillis = nextDailyAdviceTriggerMillis,
+                                lastRunAt = dailyAdviceLastRunAt,
+                                lastRunStatus = dailyAdviceLastRunStatus,
+                                lastRunError = dailyAdviceLastRunError,
+                                isAiConfigured = isAiConfigured,
+                                hasNotificationPermission = hasNotificationPermission,
+                                canScheduleExactAlarms = canScheduleExactDailyAdvice,
+                                onToggleEnabled = { checked ->
+                                    isDailyAdviceAutoEnabled = checked
+                                    nextDailyAdviceTriggerMillis = viewModel.setDailyAdviceAutoEnabled(checked)
+                                    if (checked && isDailyAdviceNotifyEnabled) {
+                                        requestNotificationPermissionIfNeeded()
+                                    }
+                                },
+                                onToggleNotify = { checked ->
+                                    isDailyAdviceNotifyEnabled = checked
+                                    viewModel.setDailyAdviceNotifyEnabled(checked)
+                                    if (checked) {
+                                        requestNotificationPermissionIfNeeded()
+                                    }
+                                },
+                                onOpenTimePicker = { showDailyAdviceTimeDialog = true },
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        requestNotificationPermissionIfNeeded()
+                                    } else {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                }
+                                            )
+                                        }
+                                    }
+                                },
+                                onOpenExactAlarmSettings = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -1166,6 +1252,27 @@ fun SettingsScreen(
             onDismiss = { showSettingsBackupSheet = false }
         )
     }
+
+    if (showDailyAdviceTimeDialog) {
+        DailyAdviceTimePickerDialog(
+            isZh = isZh,
+            initialHour = dailyAdviceHour,
+            initialMinute = dailyAdviceMinute,
+            onDismiss = { showDailyAdviceTimeDialog = false },
+            onConfirm = { hour, minute ->
+                dailyAdviceHour = hour
+                dailyAdviceMinute = minute
+                nextDailyAdviceTriggerMillis = viewModel.setDailyAdviceScheduleTime(hour, minute)
+                showDailyAdviceTimeDialog = false
+                val timeStr = com.litetask.app.util.DailyAdviceScheduleSupport.formatScheduleTime(hour, minute)
+                Toast.makeText(
+                    context,
+                    if (isZh) "已设置每日 $timeStr 后台自动规划日程" else "Daily background schedule planning set for $timeStr",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
     
     // 自定义模型输入对话框
     if (showCustomModelDialog) {
@@ -1356,6 +1463,9 @@ private fun UserPreferencesCard(
     var showTimelineSearchBar by remember { mutableStateOf(viewModel.isTimelineSearchBarVisible()) }
     // 列表页未完成任务合并排序开关
     var mergeTimelineExpiredTasks by remember { mutableStateOf(viewModel.isTimelineExpiredMerged()) }
+    // 启动自动检查更新开关
+    var autoCheckUpdateEnabled by remember { mutableStateOf(viewModel.isAutoCheckUpdateEnabled()) }
+    var ignoredUpdateVersion by remember { mutableStateOf(viewModel.getIgnoredUpdateVersion()) }
     // 甘特视图默认时间粒度
     var selectedGanttMode by remember { mutableStateOf(viewModel.getGanttDefaultMode()) }
     // 截止视图时间范围
@@ -1568,6 +1678,53 @@ private fun UserPreferencesCard(
                 viewModel.setTimelineExpiredMerged(it)
             }
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 启动时自动检查 GitHub 更新开关
+        SwitchItem(
+            icon = Icons.Default.SystemUpdate,
+            title = if (isZh) "启动时自动检查更新" else "Auto-check Updates on Launch",
+            description = if (isZh) {
+                "打开应用时静默检查 GitHub 新版本（安装前强制校验 SHA-256）"
+            } else {
+                "Silently check GitHub Releases at launch (SHA-256 verified before install)"
+            },
+            checked = autoCheckUpdateEnabled,
+            onCheckedChange = {
+                autoCheckUpdateEnabled = it
+                viewModel.setAutoCheckUpdateEnabled(it)
+            }
+        )
+
+        if (ignoredUpdateVersion.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (isZh) {
+                        "已忽略版本 v$ignoredUpdateVersion"
+                    } else {
+                        "Ignored version v$ignoredUpdateVersion"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = {
+                        viewModel.clearIgnoredUpdateVersion()
+                        ignoredUpdateVersion = ""
+                    }
+                ) {
+                    Text(if (isZh) "恢复提醒" else "Reset")
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -2560,7 +2717,9 @@ private fun AiFeatureToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2572,12 +2731,15 @@ private fun AiFeatureToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = MaterialTheme.typography.bodySmall.lineHeight * 1.15f
             )
         }
         Switch(
