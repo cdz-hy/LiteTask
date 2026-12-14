@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
+    <!-- 应用内更新安装包权限 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -124,6 +127,19 @@
             android:name=".reminder.ReminderQuickActionReceiver"
             android:exported="false"
             android:enabled="true" />
+
+        <!-- 每日定时后台日程规划广播接收器 -->
+        <receiver
+            android:name=".reminder.DailyAdviceAlarmReceiver"
+            android:exported="false"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="com.litetask.app.action.DAILY_SCHEDULE_ADVICE_TRIGGER" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         
         <!-- 开机广播接收器 -->
         <receiver

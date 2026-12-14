@@ -130,6 +130,8 @@ fun HomeScreen(
     onViewHandled: () -> Unit = {},
     openFocusTrigger: Boolean = false,
     onFocusTriggerHandled: () -> Unit = {},
+    openScheduleAdviceTrigger: Boolean = false,
+    onScheduleAdviceTriggerHandled: () -> Unit = {},
     initialSharePayload: com.litetask.app.util.IncomingSharePayload? = null,
     onShareHandled: () -> Unit = {},
     initialAiPrompt: String? = null,
@@ -195,6 +197,14 @@ fun HomeScreen(
         if (openFocusTrigger) {
             viewModel.openFocusSheet(null)
             onFocusTriggerHandled()
+        }
+    }
+
+    // 处理每日日程规划通知点击，直接打开建议面板
+    LaunchedEffect(openScheduleAdviceTrigger) {
+        if (openScheduleAdviceTrigger) {
+            viewModel.toggleScheduleAdviceSheet(true)
+            onScheduleAdviceTriggerHandled()
         }
     }
     

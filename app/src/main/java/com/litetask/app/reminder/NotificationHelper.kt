@@ -15,8 +15,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.litetask.app.MainActivity
 import com.litetask.app.R
+import com.litetask.app.data.model.DailyScheduleAdviceEntity
 import com.litetask.app.data.model.TaskType
 import com.litetask.app.util.AppLocaleManager
+import com.litetask.app.util.DailyAdviceScheduleSupport
 
 /**
  * 系统通知工具类
@@ -34,9 +36,11 @@ object NotificationHelper {
     private const val CHANNEL_NORMAL = "litetask_reminder_normal"
     private const val CHANNEL_URGENT = "litetask_reminder_urgent"
     private const val CHANNEL_FOCUS = "litetask_focus_timer"
+    private const val CHANNEL_DAILY_ADVICE = "litetask_daily_advice"
 
-    // 专注通知固定 ID
+    // 专注通知与每日日程建议固定 ID
     private const val FOCUS_NOTIFICATION_ID = 90001
+    private const val DAILY_ADVICE_NOTIFICATION_ID = 90002
 
     // Intent Extras
     const val EXTRA_TASK_ID = "task_id"
@@ -44,6 +48,7 @@ object NotificationHelper {
     const val EXTRA_CATEGORY_NAME = "category_name"
     const val EXTRA_CATEGORY_COLOR = "category_color"
     const val EXTRA_OPEN_FOCUS = "open_focus"
+    const val EXTRA_OPEN_SCHEDULE_ADVICE = "open_schedule_advice"
     const val EXTRA_COMPONENT_ACTION = "component_action"
     const val COMPONENT_ACTION_ROUTE = "route"
     const val COMPONENT_ACTION_LINK = "link"
@@ -100,6 +105,72 @@ object NotificationHelper {
                 )
             }
         )
+
+        // 每日后台日程规划建议渠道（独立管理，默认温和通知，不干扰强提醒）
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_DAILY_ADVICE,
+                c.getString(R.string.notification_channel_daily_advice_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = c.getString(R.string.notification_channel_daily_advice_desc)
+                enableLights(true)
+                lightColor = Color.BLUE
+            }
+        )
+    }
+
+    /**
+     * 发送每日后台日程规划建议富文本通知，点击直达首页并自动展开日程建议面板。
+     */
+    fun showDailyScheduleAdviceNotification(
+        context: Context,
+        advice: DailyScheduleAdviceEntity
+    ) {
+        createNotificationChannel(context)
+        val c = AppLocaleManager.localizedContext(context)
+        val isZh = AppLocaleManager.isChinese(c)
+        val content = DailyAdviceScheduleSupport.buildNotificationContent(
+            shortTermJson = advice.shortTermJson,
+            longTermJson = advice.longTermJson,
+            isZh = isZh
+        )
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_SCHEDULE_ADVICE, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            DAILY_ADVICE_NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_ADVICE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(content.title)
+            .setContentText(content.shortText)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(content.title)
+                    .bigText(content.bigText)
+            )
+            .setSubText(if (isZh) "AI 日程规划" else "AI Schedule Plan")
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setColor(0xFF0B57D0.toInt())
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(DAILY_ADVICE_NOTIFICATION_ID, notification)
+            Log.i(TAG, "Daily schedule advice notification posted (items=${content.itemCount})")
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No notification permission for daily schedule advice: ${e.message}")
+        }
     }
 
     /**

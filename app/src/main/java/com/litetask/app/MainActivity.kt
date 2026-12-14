@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private var pendingAction = mutableStateOf<String?>(null)
     private var pendingView = mutableStateOf<String?>(null)
     private var pendingOpenFocus = mutableStateOf(false)
+    private var pendingOpenScheduleAdvice = mutableStateOf(false)
     private var pendingSharePayload = mutableStateOf<IncomingSharePayload?>(null)
     
     // 通知权限请求
@@ -95,6 +96,8 @@ class MainActivity : ComponentActivity() {
                         onViewHandled = { pendingView.value = null },
                         openFocusTrigger = pendingOpenFocus.value,
                         onFocusTriggerHandled = { pendingOpenFocus.value = false },
+                        openScheduleAdviceTrigger = pendingOpenScheduleAdvice.value,
+                        onScheduleAdviceTriggerHandled = { pendingOpenScheduleAdvice.value = false },
                         initialSharePayload = pendingSharePayload.value,
                         onShareHandled = { pendingSharePayload.value = null }
                     )
@@ -158,6 +161,12 @@ class MainActivity : ComponentActivity() {
             pendingOpenFocus.value = true
         }
 
+        // 处理每日日程规划通知跳转
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SCHEDULE_ADVICE, false)) {
+            pendingOpenScheduleAdvice.value = true
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_SCHEDULE_ADVICE)
+        }
+
         // 处理通知快捷动作（导航去目的地 / 打开链接）
         val componentAction = intent.getStringExtra(NotificationHelper.EXTRA_COMPONENT_ACTION)
         if (!componentAction.isNullOrBlank()) {
@@ -193,6 +202,8 @@ fun AppContent(
     onViewHandled: () -> Unit = {},
     openFocusTrigger: Boolean = false,
     onFocusTriggerHandled: () -> Unit = {},
+    openScheduleAdviceTrigger: Boolean = false,
+    onScheduleAdviceTriggerHandled: () -> Unit = {},
     initialSharePayload: IncomingSharePayload? = null,
     onShareHandled: () -> Unit = {}
 ) {
@@ -205,6 +216,16 @@ fun AppContent(
     // 权限检查标志：只在冷启动时检查一次
     var hasCheckedPermissions by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val updateViewModel: com.litetask.app.ui.update.AppUpdateViewModel = hiltViewModel()
+    val startupUpdateRelease by updateViewModel.dialogRelease.collectAsState()
+    val startupCheckOutcome by updateViewModel.checkOutcome.collectAsState()
+    val startupDownloadState by updateViewModel.downloadState.collectAsState()
+    val startupInstallStatusMessage by updateViewModel.installStatusMessage.collectAsState()
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1200L)
+        updateViewModel.runStartupCheckIfNeeded()
+    }
     
     // 如果从外部小组件传入目标视图，确保返回首页并传递目标视图
     LaunchedEffect(initialExternalView) {
@@ -216,6 +237,12 @@ fun AppContent(
 
     LaunchedEffect(openFocusTrigger) {
         if (openFocusTrigger) {
+            navController.popBackStack("home", inclusive = false)
+        }
+    }
+
+    LaunchedEffect(openScheduleAdviceTrigger) {
+        if (openScheduleAdviceTrigger) {
             navController.popBackStack("home", inclusive = false)
         }
     }
@@ -276,6 +303,8 @@ fun AppContent(
                 onViewHandled = onViewHandled,
                 openFocusTrigger = openFocusTrigger,
                 onFocusTriggerHandled = onFocusTriggerHandled,
+                openScheduleAdviceTrigger = openScheduleAdviceTrigger,
+                onScheduleAdviceTriggerHandled = onScheduleAdviceTriggerHandled,
                 initialSharePayload = initialSharePayload,
                 onShareHandled = onShareHandled
             )
@@ -345,6 +374,22 @@ fun AppContent(
             )
         }
     }
+
+    startupUpdateRelease?.let { release ->
+        val isIgnored = (startupCheckOutcome as? com.litetask.app.data.model.UpdateCheckOutcome.UpdateAvailable)
+            ?.let { it.release.versionName == release.versionName && it.isIgnored } ?: false
+        com.litetask.app.ui.components.AppUpdateDialog(
+            release = release,
+            currentVersionName = updateViewModel.getCurrentVersionName(),
+            downloadState = startupDownloadState,
+            installStatusMessage = startupInstallStatusMessage,
+            isIgnored = isIgnored,
+            onStartUpdate = { updateViewModel.startDownloadAndInstall(context) },
+            onInstallReady = { path, sha -> updateViewModel.installDownloadedApk(context, path, sha) },
+            onIgnoreVersion = { updateViewModel.ignoreCurrentRelease() },
+            onDismiss = { updateViewModel.dismissDialog() }
+        )
+    }
 }
 
 @Composable
@@ -363,6 +408,8 @@ private fun HomeScreenWrapper(
     onViewHandled: () -> Unit = {},
     openFocusTrigger: Boolean = false,
     onFocusTriggerHandled: () -> Unit = {},
+    openScheduleAdviceTrigger: Boolean = false,
+    onScheduleAdviceTriggerHandled: () -> Unit = {},
     initialSharePayload: IncomingSharePayload? = null,
     onShareHandled: () -> Unit = {}
 ) {
@@ -399,6 +446,8 @@ private fun HomeScreenWrapper(
         onViewHandled = onViewHandled,
         openFocusTrigger = openFocusTrigger,
         onFocusTriggerHandled = onFocusTriggerHandled,
+        openScheduleAdviceTrigger = openScheduleAdviceTrigger,
+        onScheduleAdviceTriggerHandled = onScheduleAdviceTriggerHandled,
         initialSharePayload = initialSharePayload,
         onShareHandled = onShareHandled,
         initialAiPrompt = reuseAiPrompt,

@@ -26,6 +26,13 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             Intent.ACTION_CONFIGURATION_CHANGED -> {
                 // 刷新所有小组件
                 WidgetUpdateHelper.refreshAllWidgets(context)
+                if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) {
+                    com.litetask.app.reminder.DailyAdviceScheduler.syncFromContext(
+                        context = context,
+                        forceTomorrow = false,
+                        checkCatchUp = true
+                    )
+                }
             }
         }
     }

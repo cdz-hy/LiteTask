@@ -13,6 +13,9 @@ interface DailyScheduleAdviceDao {
     @Query("SELECT * FROM daily_schedule_advice WHERE generation_status = 'COMPLETED' ORDER BY created_at DESC LIMIT 1")
     suspend fun getLatestCompleted(): DailyScheduleAdviceEntity?
 
+    @Query("SELECT * FROM daily_schedule_advice WHERE generation_status = 'COMPLETED' ORDER BY created_at DESC LIMIT 1")
+    fun getLatestCompletedFlow(): Flow<DailyScheduleAdviceEntity?>
+
     @Query("SELECT * FROM daily_schedule_advice WHERE generation_status = 'COMPLETED' ORDER BY created_at DESC LIMIT :limit")
     suspend fun getRecentCompletedSync(limit: Int): List<DailyScheduleAdviceEntity>
 

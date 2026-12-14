@@ -38,6 +38,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 restoreReminders(context)
+                DailyAdviceScheduler.syncFromContext(context, forceTomorrow = false, checkCatchUp = true)
             } catch (e: Exception) {
                 Log.e(TAG, "Error restoring reminders: ${e.message}", e)
             } finally {

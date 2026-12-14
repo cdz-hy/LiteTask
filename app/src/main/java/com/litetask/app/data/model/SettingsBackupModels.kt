@@ -94,7 +94,17 @@ data class SettingsPreferencesBackup(
     @SerializedName("schedule_advice_use_calendar")
     val scheduleAdviceUseCalendar: Boolean? = null,
     @SerializedName("app_language")
-    val appLanguage: String? = null
+    val appLanguage: String? = null,
+    @SerializedName("auto_check_update_enabled")
+    val autoCheckUpdateEnabled: Boolean? = null,
+    @SerializedName("daily_advice_auto_enabled")
+    val dailyAdviceAutoEnabled: Boolean? = null,
+    @SerializedName("daily_advice_notify_enabled")
+    val dailyAdviceNotifyEnabled: Boolean? = null,
+    @SerializedName("daily_advice_schedule_hour")
+    val dailyAdviceScheduleHour: Int? = null,
+    @SerializedName("daily_advice_schedule_minute")
+    val dailyAdviceScheduleMinute: Int? = null
 )
 
 @Keep
