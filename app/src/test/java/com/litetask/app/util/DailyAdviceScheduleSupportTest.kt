@@ -143,6 +143,18 @@ class DailyAdviceScheduleSupportTest {
                 zoneId = shanghaiZone
             )
         )
+
+        // 用户在旧建议生成之后主动修改了定时时间 -> 新时间点即使距旧建议不足 30 分钟也应如期执行
+        assertFalse(
+            DailyAdviceScheduleSupport.shouldSkipScheduledGeneration(
+                nowMillis = now,
+                lastScheduledRunDate = "",
+                latestCompletedCreatedAt = now - 10 * 60_000L,
+                force = false,
+                zoneId = shanghaiZone,
+                rescheduledAtMillis = now - 3 * 60_000L
+            )
+        )
     }
 
     @Test

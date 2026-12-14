@@ -122,6 +122,7 @@ class PreferenceManager @Inject constructor(
         private const val KEY_DAILY_ADVICE_LAST_RUN_AT = "daily_advice_last_run_at"
         private const val KEY_DAILY_ADVICE_LAST_RUN_STATUS = "daily_advice_last_run_status"
         private const val KEY_DAILY_ADVICE_LAST_RUN_ERROR = "daily_advice_last_run_error"
+        private const val KEY_DAILY_ADVICE_RESCHEDULED_AT = "daily_advice_rescheduled_at"
         const val DEFAULT_DAILY_ADVICE_HOUR = 8
         const val DEFAULT_DAILY_ADVICE_MINUTE = 0
         const val DEFAULT_FAB_ACTION = "voice"  // voice, text, manual
@@ -786,6 +787,20 @@ class PreferenceManager @Inject constructor(
 
     fun getDailyAdviceLastRunError(): String {
         return prefs.getString(KEY_DAILY_ADVICE_LAST_RUN_ERROR, "") ?: ""
+    }
+
+    fun getDailyAdviceRescheduledAt(): Long {
+        return prefs.getLong(KEY_DAILY_ADVICE_RESCHEDULED_AT, 0L)
+    }
+
+    /**
+     * 用户主动重新开启开关或修改设定时间时调用：清除当日已完成标记，保证新设定的今日时间点能如期执行。
+     */
+    fun markDailyAdviceRescheduled(nowMillis: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_DAILY_ADVICE_LAST_RUN_DATE, "")
+            .putLong(KEY_DAILY_ADVICE_RESCHEDULED_AT, nowMillis)
+            .apply()
     }
 
     fun recordDailyAdviceBackgroundRun(

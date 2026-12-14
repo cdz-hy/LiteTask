@@ -92,13 +92,16 @@ object DailyAdviceScheduleSupport {
         latestCompletedCreatedAt: Long?,
         force: Boolean,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        recentSkipWindowMs: Long = RECENT_ADVICE_SKIP_MS
+        recentSkipWindowMs: Long = RECENT_ADVICE_SKIP_MS,
+        rescheduledAtMillis: Long = 0L
     ): Boolean {
         if (force) return false
         val todayIso = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate().toString()
         if (lastScheduledRunDate.trim() == todayIso) return true
-        if (latestCompletedCreatedAt != null &&
-            nowMillis >= latestCompletedCreatedAt &&
+        val generatedAfterLastReschedule = latestCompletedCreatedAt != null &&
+            latestCompletedCreatedAt >= rescheduledAtMillis
+        if (generatedAfterLastReschedule &&
+            nowMillis >= latestCompletedCreatedAt!! &&
             (nowMillis - latestCompletedCreatedAt) < recentSkipWindowMs
         ) {
             return true

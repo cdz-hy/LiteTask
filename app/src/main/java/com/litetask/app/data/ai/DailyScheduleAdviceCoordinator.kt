@@ -91,7 +91,9 @@ class DailyScheduleAdviceCoordinator @Inject constructor(
      * 后台定时任务入口：
      * 检查 API 配置、去重窗口并调用后台安全模式（仅缓存定位/锚定地点）生成日程建议。
      */
-    suspend fun runBackgroundScheduledAnalysis(): BackgroundAdviceRunResult = withContext(Dispatchers.IO) {
+    suspend fun runBackgroundScheduledAnalysis(
+        timeoutMs: Long = MAX_GENERATION_TIMEOUT_MS
+    ): BackgroundAdviceRunResult = withContext(Dispatchers.IO) {
         if (generationMutex.isLocked) {
             return@withContext BackgroundAdviceRunResult.Skipped("ALREADY_RUNNING")
         }
@@ -120,7 +122,8 @@ class DailyScheduleAdviceCoordinator @Inject constructor(
                 nowMillis = now,
                 lastScheduledRunDate = preferenceManager.getDailyAdviceLastRunDate(),
                 latestCompletedCreatedAt = latestCompleted?.createdAt,
-                force = false
+                force = false,
+                rescheduledAtMillis = preferenceManager.getDailyAdviceRescheduledAt()
             )
             if (shouldSkip) {
                 preferenceManager.recordDailyAdviceBackgroundRun(
@@ -133,7 +136,11 @@ class DailyScheduleAdviceCoordinator @Inject constructor(
                 return@withLock BackgroundAdviceRunResult.Skipped("RECENT_OR_ALREADY_DONE_TODAY")
             }
 
-            executeGenerationLocked(isBackground = true, onProgress = {}).fold(
+            executeGenerationLocked(
+                isBackground = true,
+                timeoutMs = timeoutMs,
+                onProgress = {}
+            ).fold(
                 onSuccess = { advice ->
                     preferenceManager.recordDailyAdviceBackgroundRun(
                         dateIso = todayIso,
@@ -162,6 +169,7 @@ class DailyScheduleAdviceCoordinator @Inject constructor(
 
     private suspend fun executeGenerationLocked(
         isBackground: Boolean,
+        timeoutMs: Long = MAX_GENERATION_TIMEOUT_MS,
         onProgress: (String) -> Unit
     ): Result<DailyScheduleAdviceEntity> {
         var placeholderId = 0L
@@ -184,7 +192,7 @@ class DailyScheduleAdviceCoordinator @Inject constructor(
                 )
             )
             val isAgent = preferenceManager.isAiAgentEnabled()
-            val result = withTimeout(MAX_GENERATION_TIMEOUT_MS) {
+            val result = withTimeout(timeoutMs) {
                 if (isAgent) {
                     scheduleAdviceAssistant.generateAdvice(
                         isBackground = isBackground,
