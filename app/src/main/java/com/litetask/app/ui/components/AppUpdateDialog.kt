@@ -445,6 +445,15 @@ fun AppUpdateDialog(
         }
     }
 
+    val openBrowserDownload = {
+        runCatching {
+            val url = release.apkDownloadUrl.ifBlank {
+                release.htmlUrl.ifBlank { AppUpdateSupport.RELEASES_PAGE_URL }
+            }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
     AlertDialog(
         onDismissRequest = {
             if (!isBusy) onDismiss()
@@ -519,20 +528,28 @@ fun AppUpdateDialog(
                     UpdateDownloadState.Idle -> Unit
                     is UpdateDownloadState.Downloading -> {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (downloadState.progress != null) {
+                            if (downloadState.isConnecting || downloadState.progress == null) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            } else {
                                 LinearProgressIndicator(
                                     progress = { downloadState.progress },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
-                            val progressText = buildString {
-                                append(if (isZh) "正在下载安装包：" else "Downloading APK: ")
-                                append(formatBytesLabel(downloadState.bytesRead) ?: "${downloadState.bytesRead} B")
-                                formatBytesLabel(downloadState.totalBytes)?.let { total ->
-                                    append(" / ")
-                                    append(total)
+                            val progressText = if (downloadState.isConnecting) {
+                                if (isZh) "正在连接 GitHub 下载服务器..." else "Connecting to GitHub download server..."
+                            } else {
+                                buildString {
+                                    append(if (isZh) "正在下载：" else "Downloading: ")
+                                    append(formatBytesLabel(downloadState.bytesRead) ?: "${downloadState.bytesRead} B")
+                                    formatBytesLabel(downloadState.totalBytes)?.let { total ->
+                                        append(" / ")
+                                        append(total)
+                                    }
+                                    formatSpeedLabel(downloadState.bytesPerSecond)?.let { speed ->
+                                        append(" · ")
+                                        append(speed)
+                                    }
                                 }
                             }
                             Text(
@@ -594,12 +611,27 @@ fun AppUpdateDialog(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = downloadState.message,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = downloadState.message,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                TextButton(
+                                    onClick = { openBrowserDownload() }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInBrowser,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isZh) "使用浏览器下载 APK" else "Download via Browser")
+                                }
+                            }
                         }
                     }
                 }
@@ -759,5 +791,14 @@ private fun formatBytesLabel(bytes: Long): String? {
         bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
         bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
         else -> "$bytes B"
+    }
+}
+
+private fun formatSpeedLabel(bytesPerSecond: Long): String? {
+    if (bytesPerSecond <= 0L) return null
+    return when {
+        bytesPerSecond >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+        bytesPerSecond >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSecond / 1024.0)
+        else -> "$bytesPerSecond B/s"
     }
 }

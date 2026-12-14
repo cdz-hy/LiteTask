@@ -12,6 +12,7 @@ import com.litetask.app.util.AppLocaleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,9 +112,18 @@ class AppUpdateViewModel @Inject constructor(
 
     fun startDownloadAndInstall(launcherContext: Context) {
         val release = _dialogRelease.value ?: return
-        downloadJob?.cancel()
+        if (downloadJob?.isActive == true) return
+        val previousJob = downloadJob
         _installStatusMessage.value = null
+        // 同步立即进入连接态，锁住按钮防止快速连点触发并发清理竞态
+        _downloadState.value = UpdateDownloadState.Downloading(
+            bytesRead = 0L,
+            totalBytes = release.apkSizeBytes,
+            progress = null,
+            isConnecting = true
+        )
         downloadJob = viewModelScope.launch {
+            previousJob?.cancelAndJoin()
             try {
                 val result = appUpdateManager.downloadAndVerifyApk(release) { state ->
                     _downloadState.value = state

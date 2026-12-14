@@ -75,7 +75,9 @@ sealed class UpdateDownloadState {
     data class Downloading(
         val bytesRead: Long,
         val totalBytes: Long,
-        val progress: Float?
+        val progress: Float?,
+        val isConnecting: Boolean = false,
+        val bytesPerSecond: Long = 0L
     ) : UpdateDownloadState()
 
     data object VerifyingSha256 : UpdateDownloadState()
