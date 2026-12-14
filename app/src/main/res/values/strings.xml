@@ -319,6 +319,8 @@
     <string name="notification_channel_urgent_desc">Full-screen alerts and sound notifications for urgent tasks</string>
     <string name="notification_channel_daily_advice_name">Daily Schedule Advice</string>
     <string name="notification_channel_daily_advice_desc">Scheduled background AI daily schedule planning summaries</string>
+    <string name="notification_channel_daily_advice_progress_name">Background Schedule Analysis</string>
+    <string name="notification_channel_daily_advice_progress_desc">Silent status shown briefly while generating your scheduled daily plan</string>
 
     <!-- Permissions -->
     <string name="permission_alarm_title">Exact Alarm Permission Required</string>

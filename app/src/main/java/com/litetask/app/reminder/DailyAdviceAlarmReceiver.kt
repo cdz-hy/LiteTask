@@ -4,20 +4,22 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.EntryPointAccessors
 
 /**
  * 每日定时后台日程规划广播接收器：
- * 1. 收到每日定时闹钟时，立即滚动预约明日闹钟并交由 WorkManager 异步执行 AI 规划；
+ * 1. 作为无精确闹钟权限时的降级触发入口，优先尝试拉起短时前台服务，受限时回落 WorkManager；
  * 2. 收到系统时间/时区变化或应用覆盖升级广播时，自动校准下一次触发时间。
  */
 class DailyAdviceAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        val appContext = context.applicationContext
         val entryPoint = runCatching {
             EntryPointAccessors.fromApplication(
-                context.applicationContext,
+                appContext,
                 DailyAdviceScheduler.SchedulerEntryPoint::class.java
             )
         }.getOrNull() ?: return
@@ -31,9 +33,17 @@ class DailyAdviceAlarmReceiver : BroadcastReceiver() {
                     scheduler.cancelSchedule()
                     return
                 }
-                Log.i(TAG, "Daily schedule advice alarm fired, rolling next alarm and enqueuing worker")
+                Log.i(TAG, "Daily schedule advice broadcast fired, rolling next alarm and starting executor")
                 scheduler.syncSchedule(forceTomorrow = true, checkCatchUp = false)
-                DailyScheduleAdviceWorker.enqueueScheduledWork(context.applicationContext)
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        appContext,
+                        DailyScheduleAdviceService.createTriggerIntent(appContext, alreadyRolled = true)
+                    )
+                }.onFailure { error ->
+                    Log.w(TAG, "Foreground service start restricted, falling back to WorkManager: ${error.message}")
+                    DailyScheduleAdviceWorker.enqueueScheduledWork(appContext)
+                }
             }
 
             Intent.ACTION_TIME_CHANGED,

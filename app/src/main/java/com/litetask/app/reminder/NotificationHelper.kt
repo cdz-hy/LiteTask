@@ -37,10 +37,12 @@ object NotificationHelper {
     private const val CHANNEL_URGENT = "litetask_reminder_urgent"
     private const val CHANNEL_FOCUS = "litetask_focus_timer"
     private const val CHANNEL_DAILY_ADVICE = "litetask_daily_advice"
+    private const val CHANNEL_DAILY_ADVICE_PROGRESS = "litetask_daily_advice_progress"
 
     // 专注通知与每日日程建议固定 ID
     private const val FOCUS_NOTIFICATION_ID = 90001
     private const val DAILY_ADVICE_NOTIFICATION_ID = 90002
+    const val DAILY_ADVICE_PROGRESS_NOTIFICATION_ID = 90003
 
     // Intent Extras
     const val EXTRA_TASK_ID = "task_id"
@@ -118,6 +120,39 @@ object NotificationHelper {
                 lightColor = Color.BLUE
             }
         )
+
+        // 后台日程分析短暂静默进度渠道（无声音无震动，分析完成即自动撤回）
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_DAILY_ADVICE_PROGRESS,
+                c.getString(R.string.notification_channel_daily_advice_progress_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = c.getString(R.string.notification_channel_daily_advice_progress_desc)
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+        )
+    }
+
+    /**
+     * 构建每日后台日程规划短时前台服务所需的静默进度通知。
+     */
+    fun buildDailyAdviceProgressNotification(context: Context): Notification {
+        createNotificationChannel(context)
+        val c = AppLocaleManager.localizedContext(context)
+        val isZh = AppLocaleManager.isChinese(c)
+        return NotificationCompat.Builder(context, CHANNEL_DAILY_ADVICE_PROGRESS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (isZh) "正在生成今日日程规划" else "Preparing Daily Schedule Plan")
+            .setContentText(if (isZh) "AI 正在后台分析待办与日程，稍后推送结果…" else "Analyzing tasks and calendar in background…")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(0, 0, true)
+            .build()
     }
 
     /**

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.litetask.app.MainActivity
 import com.litetask.app.data.local.PreferenceManager
 import com.litetask.app.util.DailyAdviceScheduleSupport
 import dagger.hilt.EntryPoint
@@ -18,8 +19,9 @@ import javax.inject.Singleton
 
 /**
  * 每日定时后台日程规划调度器：
- * 使用 AlarmManager 滚动预约每日触发时间（不使用 setAlarmClock，避免状态栏常驻闹钟图标），
- * 到点后由广播接收器秒级交棒给 WorkManager 执行长耗时 AI 分析与通知推送。
+ * - 具备精确闹钟权限时，使用最高优先级的 `AlarmManager.setAlarmClock` + `PendingIntent.getForegroundService`
+ *   直接唤醒 `DailyScheduleAdviceService`（`shortService`），穿透国产 ROM（小米 HyperOS/MIUI 等）后台冻结与 Doze；
+ * - 无精确闹钟权限时，优雅降级为 `setAndAllowWhileIdle` 广播 + `WorkManager` 执行。
  */
 @Singleton
 class DailyAdviceScheduler @Inject constructor(
@@ -86,30 +88,31 @@ class DailyAdviceScheduler @Inject constructor(
             minute = minute,
             forceTomorrow = forceTomorrow
         )
-        val pendingIntent = createAlarmPendingIntent()
-        alarmManager.cancel(pendingIntent)
+
+        val fgsPendingIntent = createForegroundServicePendingIntent()
+        val broadcastPendingIntent = createBroadcastPendingIntent()
+        alarmManager.cancel(fgsPendingIntent)
+        alarmManager.cancel(broadcastPendingIntent)
 
         try {
             if (canScheduleExactAlarms()) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    nextTriggerMillis,
-                    pendingIntent
-                )
+                val alarmClockInfo = AlarmManager.AlarmClockInfo(nextTriggerMillis, createShowIntent())
+                alarmManager.setAlarmClock(alarmClockInfo, fgsPendingIntent)
+                Log.i(TAG, "Scheduled daily advice AlarmClock -> shortService at $nextTriggerMillis")
             } else {
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     nextTriggerMillis,
-                    pendingIntent
+                    broadcastPendingIntent
                 )
+                Log.i(TAG, "Scheduled inexact daily advice alarm at $nextTriggerMillis")
             }
-            Log.i(TAG, "Scheduled daily schedule advice alarm at $nextTriggerMillis (exact=${canScheduleExactAlarms()})")
         } catch (e: SecurityException) {
-            Log.w(TAG, "Exact alarm rejected by system, falling back to inexact allow-while-idle: ${e.message}")
+            Log.w(TAG, "AlarmClock rejected by system, falling back to inexact allow-while-idle: ${e.message}")
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 nextTriggerMillis,
-                pendingIntent
+                broadcastPendingIntent
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to schedule daily advice alarm: ${e.message}", e)
@@ -119,18 +122,42 @@ class DailyAdviceScheduler @Inject constructor(
     }
 
     fun cancelSchedule() {
-        runCatching { alarmManager.cancel(createAlarmPendingIntent()) }
+        runCatching { alarmManager.cancel(createForegroundServicePendingIntent()) }
+        runCatching { alarmManager.cancel(createBroadcastPendingIntent()) }
         DailyScheduleAdviceWorker.cancelScheduledWork(context)
-        Log.d(TAG, "Cancelled daily schedule advice alarm and pending work")
+        Log.d(TAG, "Cancelled daily schedule advice alarms and pending work")
     }
 
-    private fun createAlarmPendingIntent(): PendingIntent {
+    private fun createForegroundServicePendingIntent(): PendingIntent {
+        val intent = DailyScheduleAdviceService.createTriggerIntent(context)
+        return PendingIntent.getForegroundService(
+            context,
+            ALARM_FGS_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun createBroadcastPendingIntent(): PendingIntent {
         val intent = Intent(context, DailyAdviceAlarmReceiver::class.java).apply {
             action = DailyAdviceAlarmReceiver.ACTION_DAILY_ADVICE_TRIGGER
         }
         return PendingIntent.getBroadcast(
             context,
-            ALARM_REQUEST_CODE,
+            ALARM_BROADCAST_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun createShowIntent(): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationHelper.EXTRA_OPEN_SCHEDULE_ADVICE, true)
+        }
+        return PendingIntent.getActivity(
+            context,
+            ALARM_SHOW_REQUEST_CODE,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -138,7 +165,9 @@ class DailyAdviceScheduler @Inject constructor(
 
     companion object {
         private const val TAG = "DailyAdviceScheduler"
-        private const val ALARM_REQUEST_CODE = 91021
+        private const val ALARM_BROADCAST_REQUEST_CODE = 91021
+        private const val ALARM_FGS_REQUEST_CODE = 91022
+        private const val ALARM_SHOW_REQUEST_CODE = 91023
 
         fun syncFromContext(
             context: Context,
