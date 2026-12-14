@@ -61,7 +61,7 @@ class HomeViewModel @Inject constructor(
     private val locationProvider: com.litetask.app.util.LocationProvider,
     private val userLocationDao: com.litetask.app.data.local.UserLocationDao,
     private val scheduleAdviceDao: com.litetask.app.data.local.DailyScheduleAdviceDao,
-    private val scheduleAdviceAssistant: com.litetask.app.data.ai.DailyScheduleAdviceAssistant,
+    private val scheduleAdviceCoordinator: com.litetask.app.data.ai.DailyScheduleAdviceCoordinator,
     private val userProfileAnalyzer: com.litetask.app.data.ai.UserProfileAnalyzer,
     private val focusTimerManager: com.litetask.app.util.FocusTimerManager
 ) : ViewModel() {
@@ -126,13 +126,45 @@ class HomeViewModel @Inject constructor(
             markOverdueTasksAsExpired()
 
             // 清理因异常中断遗留的生成中状态记录，并加载最近一次成功的日程建议
-            scheduleAdviceDao.failStaleGenerating(System.currentTimeMillis() - STALE_ADVICE_CUTOFF_MS)
+            scheduleAdviceCoordinator.failStaleGenerating()
             val latestAdvice = scheduleAdviceDao.getLatestCompleted()
             _uiState.update {
                 it.copy(
                     currentAdvice = latestAdvice,
                     scheduleAdviceError = null
                 )
+            }
+
+            // 持续订阅最新已完成的日程建议（后台定时生成完成后首页即时同步）
+            launch {
+                scheduleAdviceDao.getLatestCompletedFlow().collect { latest ->
+                    _uiState.update { state ->
+                        if (latest != null) {
+                            state.copy(
+                                currentAdvice = latest,
+                                scheduleAdviceError = null
+                            )
+                        } else {
+                            state.copy(currentAdvice = null)
+                        }
+                    }
+                }
+            }
+
+            // 同步前后台共享的生成中状态与实时日志流，避免后台生成时界面停留在“正在初始化”
+            launch {
+                scheduleAdviceCoordinator.isGenerating.collect { generating ->
+                    _uiState.update { state ->
+                        state.copy(isGeneratingScheduleAdvice = generating)
+                    }
+                }
+            }
+            launch {
+                scheduleAdviceCoordinator.liveLogs.collect { logs ->
+                    _uiState.update { state ->
+                        state.copy(scheduleAdviceLogs = logs)
+                    }
+                }
             }
 
             // 懒更新 - 并行检查每日日程建议与每周个人画像后台刷新（互不阻塞）
@@ -664,12 +696,6 @@ class HomeViewModel @Inject constructor(
     }
     
     private suspend fun triggerDailyAnalysisIfNeeded() {
-        val todayStart = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val existing = scheduleAdviceDao.getLatestCompleted()
-        if (existing != null && existing.createdAt >= todayStart) return
-
         launchDailyScheduleAdviceGeneration(force = false)
     }
 
@@ -686,47 +712,37 @@ class HomeViewModel @Inject constructor(
                 previousJob?.cancelAndJoin()
             }
             withContext(Dispatchers.IO) {
-                generateDailyScheduleAdvice()
+                generateDailyScheduleAdvice(force = force)
             }
         }
     }
 
-    private suspend fun generateDailyScheduleAdvice() {
-        var placeholderId = 0L
+    private suspend fun generateDailyScheduleAdvice(force: Boolean) {
         val fallbackAdvice = _uiState.value.currentAdvice ?: scheduleAdviceDao.getLatestCompleted()
         try {
-            placeholderId = scheduleAdviceDao.insert(
-                com.litetask.app.data.model.DailyScheduleAdviceEntity(
-                    shortTermJson = "{}", longTermJson = "{}", generationStatus = "GENERATING"
-                )
-            )
-            _uiState.update {
-                it.copy(
-                    isGeneratingScheduleAdvice = true,
-                    scheduleAdviceError = null,
-                    scheduleAdviceLogs = emptyList()
-                )
+            if (force && !scheduleAdviceCoordinator.isGenerating.value) {
+                _uiState.update {
+                    it.copy(
+                        isGeneratingScheduleAdvice = true,
+                        scheduleAdviceError = null,
+                        scheduleAdviceLogs = emptyList()
+                    )
+                }
             }
 
-            val isAgent = preferenceManager.isAiAgentEnabled()
-            val result = if (isAgent) {
-                scheduleAdviceAssistant.generateAdvice { msg ->
-                    _uiState.update { state ->
-                        state.copy(scheduleAdviceLogs = state.scheduleAdviceLogs + msg)
-                    }
-                }
+            val result: Result<com.litetask.app.data.model.DailyScheduleAdviceEntity>? = if (force) {
+                scheduleAdviceCoordinator.generateForegroundForce()
             } else {
-                scheduleAdviceAssistant.generateDirectAdvice { msg ->
-                    _uiState.update { state ->
-                        state.copy(scheduleAdviceLogs = state.scheduleAdviceLogs + msg)
-                    }
-                }
+                scheduleAdviceCoordinator.generateIfNeededForToday()
+            }
+
+            if (result == null) {
+                // 今日已生成或后台正在生成，保持静默复用
+                return
             }
 
             result.fold(
-                onSuccess = { entity ->
-                    val updated = entity.copy(id = placeholderId, isRead = false)
-                    scheduleAdviceDao.insert(updated)
+                onSuccess = { updated ->
                     _uiState.update {
                         it.copy(
                             isGeneratingScheduleAdvice = false,
@@ -736,9 +752,6 @@ class HomeViewModel @Inject constructor(
                     }
                 },
                 onFailure = { e ->
-                    if (placeholderId > 0) {
-                        scheduleAdviceDao.updateGenerationStatus(placeholderId, "FAILED")
-                    }
                     val errorMsg = e.message ?: if (AppLocaleManager.isChinese()) "生成失败" else "Generation failed"
                     _uiState.update {
                         it.copy(
@@ -751,18 +764,8 @@ class HomeViewModel @Inject constructor(
                 }
             )
         } catch (e: CancellationException) {
-            if (placeholderId > 0) {
-                withContext(NonCancellable) {
-                    try { scheduleAdviceDao.updateGenerationStatus(placeholderId, "FAILED") } catch (_: Exception) {}
-                }
-            }
             throw e
         } catch (e: Exception) {
-            if (placeholderId > 0) {
-                withContext(NonCancellable) {
-                    try { scheduleAdviceDao.updateGenerationStatus(placeholderId, "FAILED") } catch (_: Exception) {}
-                }
-            }
             val errorMsg = e.message ?: if (AppLocaleManager.isChinese()) "未知错误" else "Unknown error"
             _uiState.update {
                 it.copy(
@@ -778,13 +781,16 @@ class HomeViewModel @Inject constructor(
     fun toggleScheduleAdviceSheet(show: Boolean) {
         _uiState.update { it.copy(showScheduleAdviceSheet = show) }
         if (show) {
-            viewModelScope.launch {
-                val advice = _uiState.value.currentAdvice
-                if (advice != null && !advice.isRead) {
-                    scheduleAdviceDao.markAsRead(advice.id)
+            viewModelScope.launch(Dispatchers.IO) {
+                val advice = _uiState.value.currentAdvice ?: scheduleAdviceDao.getLatestCompleted()
+                if (advice != null) {
+                    if (!advice.isRead) {
+                        scheduleAdviceDao.markAsRead(advice.id)
+                    }
+                    val marked = advice.copy(isRead = true)
                     _uiState.update {
-                        if (it.currentAdvice?.id == advice.id) {
-                            it.copy(currentAdvice = advice.copy(isRead = true))
+                        if (it.currentAdvice == null || it.currentAdvice.id == advice.id) {
+                            it.copy(currentAdvice = marked)
                         } else it
                     }
                 }

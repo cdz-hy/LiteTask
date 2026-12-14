@@ -68,6 +68,18 @@ class DailyScheduleAdviceAssistant @Inject constructor(
             CalendarSyncHelper.hasCalendarPermissions(context)
     }
 
+    /**
+     * 后台模式仅读取系统最近定位缓存，避免 Android 10+ 后台定位权限拦截或 5 秒超时阻塞。
+     */
+    private suspend fun resolveLocationSafely(isBackground: Boolean): android.location.Location? {
+        if (!locationProvider.hasLocationPermission()) return null
+        return if (isBackground) {
+            locationProvider.getCachedLocationOnly()
+        } else {
+            locationProvider.getCurrentLocation()
+        }
+    }
+
     fun getToolsSchema(
         hasAmapKey: Boolean = !preferenceManager.getAMapKey().isNullOrBlank(),
         hasLocationPermission: Boolean = locationProvider.hasLocationPermission(),
@@ -391,7 +403,11 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         return ScheduleContextBuilder.filterBusyCalendarEvents(pulled, horizonStart, horizonEnd)
     }
 
-    suspend fun handleToolCall(name: String, args: JSONObject): String {
+    suspend fun handleToolCall(
+        name: String,
+        args: JSONObject,
+        isBackground: Boolean = false
+    ): String {
         val isZh = AppLocaleManager.isChinese(context)
         return try {
             when (name) {
@@ -495,12 +511,15 @@ class DailyScheduleAdviceAssistant @Inject constructor(
                     }
                 }
                 "get_user_location" -> {
-                    val location = locationProvider.getCurrentLocation()
+                    val location = resolveLocationSafely(isBackground)
                     if (location != null) {
                         "${location.longitude},${location.latitude}"
                     } else {
                         if (!locationProvider.hasLocationPermission()) {
                             if (isZh) "无法获取位置：缺少定位权限。" else "Unable to get location: permission missing."
+                        } else if (isBackground) {
+                            if (isZh) "后台模式暂无近期位置缓存，请优先参考用户画像中的常用锚定地点。"
+                            else "No recent cached location in background mode; please use anchored locations from user profile."
                         } else {
                             if (isZh) "无法获取位置：定位服务可能未开启。" else "Unable to get location: location service disabled."
                         }
@@ -523,14 +542,14 @@ class DailyScheduleAdviceAssistant @Inject constructor(
                     }
                 }
                 "calculate_route" -> {
-                    handleCalculateRouteTool(args)
+                    handleCalculateRouteTool(args, isBackground)
                 }
                 "get_weather" -> {
-                    handleWeatherTool(args)
+                    handleWeatherTool(args, isBackground)
                 }
                 "search_nearby_location" -> {
                     val keyword = args.optString("keyword", "")
-                    val loc = locationProvider.getCurrentLocation()
+                    val loc = resolveLocationSafely(isBackground)
                     if (loc == null) return if (isZh) "无法获取当前位置。" else "Unable to get current location."
                     val results = aMapRepository.searchNearby(keyword, "${loc.longitude},${loc.latitude}", 50000)
                     if (results.isEmpty()) {
@@ -616,7 +635,10 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         else "Found ${composites.size} completed tasks ($statsSummary)\n$sampleArr"
     }
 
-    private suspend fun handleCalculateRouteTool(args: JSONObject): String {
+    private suspend fun handleCalculateRouteTool(
+        args: JSONObject,
+        isBackground: Boolean = false
+    ): String {
         val isZh = AppLocaleManager.isChinese(context)
         val key = preferenceManager.getAMapKey()
         if (key.isNullOrBlank()) return if (isZh) "未配置高德地图API Key。" else "AMap API key not configured."
@@ -626,7 +648,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         var originNote = if (isZh) "指定起点" else "specified origin"
 
         if (originLng == 0.0 || originLat == 0.0) {
-            val loc = if (locationProvider.hasLocationPermission()) locationProvider.getCurrentLocation() else null
+            val loc = resolveLocationSafely(isBackground)
             if (loc != null) {
                 originLng = loc.longitude
                 originLat = loc.latitude
@@ -676,15 +698,16 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         }
     }
 
-    private suspend fun resolveWeatherAdcode(locationArg: String): String? {
+    private suspend fun resolveWeatherAdcode(
+        locationArg: String,
+        isBackground: Boolean = false
+    ): String? {
         if (locationArg.isNotBlank() && !locationArg.equals("null", ignoreCase = true)) {
             return aMapRepository.geocodeLocation(locationArg)?.adcode
         }
-        if (locationProvider.hasLocationPermission()) {
-            val loc = locationProvider.getCurrentLocation()
-            if (loc != null) {
-                aMapRepository.reverseGeocodeAdcode(loc.longitude, loc.latitude)?.let { return it }
-            }
+        val loc = resolveLocationSafely(isBackground)
+        if (loc != null) {
+            aMapRepository.reverseGeocodeAdcode(loc.longitude, loc.latitude)?.let { return it }
         }
         val anchor = loadAnchoredLocations().firstOrNull()
         if (anchor != null) {
@@ -699,12 +722,15 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         return null
     }
 
-    private suspend fun handleWeatherTool(args: JSONObject): String {
+    private suspend fun handleWeatherTool(
+        args: JSONObject,
+        isBackground: Boolean = false
+    ): String {
         val isZh = AppLocaleManager.isChinese(context)
         val key = preferenceManager.getAMapKey()
         if (key.isNullOrBlank()) return if (isZh) "未配置高德地图API Key。" else "AMap API key not configured."
         val locationArg = args.optString("location", "").trim()
-        val adcode = resolveWeatherAdcode(locationArg)
+        val adcode = resolveWeatherAdcode(locationArg, isBackground)
             ?: return if (isZh) "无法获取目标地区编码（可尝试指定城市或地名，如“北京市海淀区”）。" else "Could not resolve city/adcode for weather."
         val forecast = aMapRepository.fetchWeatherForecast(adcode)
         if (forecast != null) {
@@ -719,6 +745,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
     }
 
     suspend fun generateAdvice(
+        isBackground: Boolean = false,
         onProgress: (String) -> Unit
     ): Result<DailyScheduleAdviceEntity> {
         val isZh = AppLocaleManager.isChinese(context)
@@ -733,7 +760,11 @@ class DailyScheduleAdviceAssistant @Inject constructor(
         val now = System.currentTimeMillis()
         val currentDate = ScheduleAdvicePromptSupport.formatHeaderNow(now)
         val hasAmapKey = !preferenceManager.getAMapKey().isNullOrBlank()
-        val hasLocationPermission = locationProvider.hasLocationPermission()
+        val hasLocationPermission = if (isBackground) {
+            locationProvider.hasLocationPermission() && locationProvider.getCachedLocationOnly() != null
+        } else {
+            locationProvider.hasLocationPermission()
+        }
         val hasCalendarAccess = canReadCalendar()
         val profileTone = userProfileDao.getLatestUserProfile()?.aiTone
 
@@ -825,7 +856,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
                         onProgress(progressLabelForTool(name))
 
                         async {
-                            val result = handleToolCall(name, arguments)
+                            val result = handleToolCall(name, arguments, isBackground)
                             val summary = summaryLabelForTool(name, result)
                             onProgress(summary)
                             callId to result
@@ -958,6 +989,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
     }
 
     suspend fun generateDirectAdvice(
+        isBackground: Boolean = false,
         onProgress: (String) -> Unit
     ): Result<DailyScheduleAdviceEntity> {
         val isZh = AppLocaleManager.isChinese(context)
@@ -989,7 +1021,7 @@ class DailyScheduleAdviceAssistant @Inject constructor(
             val weatherDef = async {
                 if (hasAmapKey) {
                     withTimeoutOrNull(DIRECT_EXTERNAL_TIMEOUT_MS) {
-                        resolveWeatherAdcode("")?.let { adcode ->
+                        resolveWeatherAdcode("", isBackground)?.let { adcode ->
                             aMapRepository.fetchWeatherForecast(adcode)
                                 ?.let { ScheduleContextBuilder.formatWeatherForecastText(it) }
                                 ?: aMapRepository.fetchWeather(adcode)?.let { "${it.first} ${it.second}°C" }
