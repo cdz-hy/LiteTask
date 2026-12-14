@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.litetask.app.BuildConfig
 import com.litetask.app.R
+import com.litetask.app.ui.components.AboutUpdateCard
 import com.litetask.app.util.AppLocaleManager
 
 /**
@@ -140,6 +141,9 @@ fun AboutScreen(
                 }
             }
             
+            // 版本更新检查卡片
+            AboutUpdateCard()
+
             // GitHub 支持卡片
             GitHubSupportCard(
                 onGitHubClick = {
