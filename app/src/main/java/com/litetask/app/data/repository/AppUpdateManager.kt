@@ -20,11 +20,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,12 +49,15 @@ class AppUpdateManager @Inject constructor(
      */
     private val updateHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
             .build()
     }
+
+    private val downloadMutex = Mutex()
 
     fun getCurrentVersionName(): String = BuildConfig.VERSION_NAME
 
@@ -436,123 +442,185 @@ class AppUpdateManager @Inject constructor(
             return@withContext state
         }
 
-        val updatesDir = File(context.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
+        val updatesDir = ensureUpdatesDir()
         val fileName = AppUpdateSupport.sanitizeFileName(
             raw = release.apkName,
             fallback = "LiteTask_${release.versionName}.apk"
         )
         val targetFile = File(updatesDir, fileName)
 
-        // 若本地已缓存完整且 SHA-256 匹配的 APK（例如授权“未知应用来源”后返回），直接复用校验通过文件
-        if (targetFile.exists()) {
-            onProgress(UpdateDownloadState.VerifyingSha256)
-            val existingSha = runCatching { AppUpdateSupport.computeFileSha256Hex(targetFile) }.getOrNull()
-            if (existingSha != null && existingSha.equals(expectedSha, ignoreCase = true)) {
-                val ready = UpdateDownloadState.ReadyToInstall(targetFile.absolutePath, existingSha)
-                onProgress(ready)
-                return@withContext ready
+        return@withContext downloadMutex.withLock {
+            // 若本地已缓存完整且 SHA-256 匹配的 APK（例如授权“未知应用来源”后返回），直接复用校验通过文件
+            if (targetFile.exists()) {
+                onProgress(UpdateDownloadState.VerifyingSha256)
+                val existingSha = runCatching { AppUpdateSupport.computeFileSha256Hex(targetFile) }.getOrNull()
+                if (existingSha != null && existingSha.equals(expectedSha, ignoreCase = true)) {
+                    val ready = UpdateDownloadState.ReadyToInstall(targetFile.absolutePath, existingSha)
+                    onProgress(ready)
+                    return@withLock ready
+                }
+                targetFile.delete()
             }
-            targetFile.delete()
-        }
 
-        cleanupStaleUpdates()
-        val partFile = File(updatesDir, "$fileName.part")
-        if (partFile.exists()) partFile.delete()
+            cleanupStaleUpdatesLocked()
+            ensureUpdatesDir()
+            val partFile = File(updatesDir, "$fileName.part")
+            if (partFile.exists()) partFile.delete()
 
-        val request = Request.Builder()
-            .url(release.apkDownloadUrl)
-            .header("User-Agent", "LiteTask-Android/${BuildConfig.VERSION_NAME}")
-            .build()
+            val request = Request.Builder()
+                .url(release.apkDownloadUrl)
+                .header("User-Agent", "LiteTask-Android/${BuildConfig.VERSION_NAME}")
+                .build()
 
-        onProgress(UpdateDownloadState.Downloading(0L, release.apkSizeBytes, if (release.apkSizeBytes > 0L) 0f else null))
+            onProgress(
+                UpdateDownloadState.Downloading(
+                    bytesRead = 0L,
+                    totalBytes = release.apkSizeBytes,
+                    progress = null,
+                    isConnecting = true
+                )
+            )
 
-        try {
-            updateHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val state = UpdateDownloadState.Error(
-                        if (isZh) "APK 下载失败（HTTP ${response.code}）" else "APK download failed (HTTP ${response.code})"
-                    )
-                    onProgress(state)
-                    return@withContext state
-                }
-                val body = response.body ?: run {
-                    val state = UpdateDownloadState.Error(
-                        if (isZh) "下载响应为空" else "Empty download response"
-                    )
-                    onProgress(state)
-                    return@withContext state
-                }
-
-                val totalBytes = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
-                val buffer = ByteArray(16 * 1024)
+            try {
                 var totalRead = 0L
-                var lastEmitAt = 0L
+                val actualSha = updateHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val state = UpdateDownloadState.Error(
+                            if (isZh) "APK 下载失败（HTTP ${response.code}）" else "APK download failed (HTTP ${response.code})"
+                        )
+                        onProgress(state)
+                        return@withLock state
+                    }
+                    val body = response.body ?: run {
+                        val state = UpdateDownloadState.Error(
+                            if (isZh) "下载响应为空" else "Empty download response"
+                        )
+                        onProgress(state)
+                        return@withLock state
+                    }
 
-                body.byteStream().use { input ->
-                    partFile.outputStream().buffered().use { output ->
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            if (read > 0) {
-                                output.write(buffer, 0, read)
-                                totalRead += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmitAt >= 120L || (totalBytes > 0L && totalRead >= totalBytes)) {
-                                    lastEmitAt = now
-                                    val progress = if (totalBytes > 0L) {
-                                        (totalRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                    } else {
-                                        null
+                    // 建流前再次确认目录存在，避免等待握手期间被外部清理
+                    ensureUpdatesDir()
+                    val totalBytes = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
+                    val buffer = ByteArray(32 * 1024)
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var lastEmitAt = System.currentTimeMillis()
+                    var lastWindowBytes = 0L
+
+                    onProgress(
+                        UpdateDownloadState.Downloading(
+                            bytesRead = 0L,
+                            totalBytes = totalBytes,
+                            progress = if (totalBytes > 0L) 0f else null,
+                            isConnecting = false,
+                            bytesPerSecond = 0L
+                        )
+                    )
+
+                    body.byteStream().use { input ->
+                        partFile.outputStream().buffered(64 * 1024).use { output ->
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                if (read > 0) {
+                                    output.write(buffer, 0, read)
+                                    digest.update(buffer, 0, read)
+                                    totalRead += read
+                                    lastWindowBytes += read
+                                    val now = System.currentTimeMillis()
+                                    val elapsedMs = now - lastEmitAt
+                                    if (elapsedMs >= 200L || (totalBytes > 0L && totalRead >= totalBytes)) {
+                                        val speed = if (elapsedMs > 0L) (lastWindowBytes * 1000L) / elapsedMs else 0L
+                                        lastEmitAt = now
+                                        lastWindowBytes = 0L
+                                        val progress = if (totalBytes > 0L) {
+                                            (totalRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                        } else {
+                                            null
+                                        }
+                                        onProgress(
+                                            UpdateDownloadState.Downloading(
+                                                bytesRead = totalRead,
+                                                totalBytes = totalBytes,
+                                                progress = progress,
+                                                isConnecting = false,
+                                                bytesPerSecond = speed
+                                            )
+                                        )
                                     }
-                                    onProgress(UpdateDownloadState.Downloading(totalRead, totalBytes, progress))
                                 }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
+                    digest.digest().joinToString(separator = "") { "%02x".format(it) }
                 }
-            }
 
-            onProgress(UpdateDownloadState.VerifyingSha256)
-            val actualSha = AppUpdateSupport.computeFileSha256Hex(partFile)
-            if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                onProgress(UpdateDownloadState.VerifyingSha256)
+                if (!partFile.exists() || totalRead <= 0L) {
+                    partFile.delete()
+                    val state = UpdateDownloadState.Error(
+                        if (isZh) "下载未接收到有效安装包，请重试或使用浏览器下载" else "No valid APK data received; retry or download in browser."
+                    )
+                    onProgress(state)
+                    return@withLock state
+                }
+
+                // 二次校验落盘文件的 SHA-256，确保与流式摘要及目标期望完全一致
+                val diskSha = AppUpdateSupport.computeFileSha256Hex(partFile)
+                if (!actualSha.equals(expectedSha, ignoreCase = true) ||
+                    !diskSha.equals(expectedSha, ignoreCase = true)
+                ) {
+                    partFile.delete()
+                    val state = UpdateDownloadState.Error(
+                        if (isZh) {
+                            "SHA-256 校验失败，已删除临时安装包！\n预期：${expectedSha.take(16)}...\n实际：${diskSha.take(16)}..."
+                        } else {
+                            "SHA-256 verification failed and temporary APK was removed.\nExpected: ${expectedSha.take(16)}...\nActual: ${diskSha.take(16)}..."
+                        }
+                    )
+                    onProgress(state)
+                    return@withLock state
+                }
+
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
+                }
+
+                val ready = UpdateDownloadState.ReadyToInstall(targetFile.absolutePath, diskSha)
+                onProgress(ready)
+                ready
+            } catch (e: CancellationException) {
                 partFile.delete()
+                onProgress(UpdateDownloadState.Idle)
+                throw e
+            } catch (e: IOException) {
+                partFile.delete()
+                val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "IO error"
                 val state = UpdateDownloadState.Error(
                     if (isZh) {
-                        "SHA-256 校验失败，已删除临时安装包！\n预期：${expectedSha.take(16)}...\n实际：${actualSha.take(16)}..."
+                        "下载连接中断或读取超时（国内直连 GitHub CDN 较慢时可重试或使用浏览器下载）：$detail"
                     } else {
-                        "SHA-256 verification failed and temporary APK was removed.\nExpected: ${expectedSha.take(16)}...\nActual: ${actualSha.take(16)}..."
+                        "Download interrupted or timed out ($detail). Try again or download in browser."
                     }
                 )
                 onProgress(state)
-                return@withContext state
-            }
-
-            if (targetFile.exists()) targetFile.delete()
-            if (!partFile.renameTo(targetFile)) {
-                partFile.copyTo(targetFile, overwrite = true)
+                state
+            } catch (e: Exception) {
                 partFile.delete()
+                val state = UpdateDownloadState.Error(
+                    if (isZh) {
+                        "下载或校验出错：${e.localizedMessage ?: "未知错误"}"
+                    } else {
+                        "Download or verification error: ${e.localizedMessage ?: "Unknown error"}"
+                    }
+                )
+                onProgress(state)
+                state
             }
-
-            val ready = UpdateDownloadState.ReadyToInstall(targetFile.absolutePath, actualSha)
-            onProgress(ready)
-            ready
-        } catch (e: CancellationException) {
-            partFile.delete()
-            onProgress(UpdateDownloadState.Idle)
-            throw e
-        } catch (e: Exception) {
-            partFile.delete()
-            val state = UpdateDownloadState.Error(
-                if (isZh) {
-                    "下载或校验出错：${e.localizedMessage ?: "网络中断"}"
-                } else {
-                    "Download or verification error: ${e.localizedMessage ?: "Network interrupted"}"
-                }
-            )
-            onProgress(state)
-            state
         }
     }
 
@@ -564,7 +632,7 @@ class AppUpdateManager @Inject constructor(
         apkFilePath: String,
         expectedSha256: String
     ): InstallLaunchResult {
-        val updatesDir = File(context.cacheDir, UPDATES_DIR_NAME)
+        val updatesDir = File(context.filesDir, UPDATES_DIR_NAME)
         val apkFile = File(apkFilePath)
         val insideUpdatesDir = runCatching {
             apkFile.canonicalPath.startsWith(updatesDir.canonicalPath + File.separator)
@@ -608,11 +676,28 @@ class AppUpdateManager @Inject constructor(
         }.getOrElse { InstallLaunchResult.LAUNCH_FAILED }
     }
 
+    private fun ensureUpdatesDir(): File {
+        val dir = File(context.filesDir, UPDATES_DIR_NAME)
+        if (dir.isFile) dir.delete()
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
     fun cleanupStaleUpdates() {
-        val dir = File(context.cacheDir, UPDATES_DIR_NAME)
-        if (!dir.exists()) return
-        dir.listFiles()?.forEach { file ->
-            runCatching { file.delete() }
+        if (downloadMutex.isLocked) return
+        cleanupStaleUpdatesLocked()
+    }
+
+    private fun cleanupStaleUpdatesLocked() {
+        val dirs = listOf(
+            File(context.filesDir, UPDATES_DIR_NAME),
+            File(context.cacheDir, UPDATES_DIR_NAME)
+        )
+        dirs.forEach { dir ->
+            if (!dir.exists()) return@forEach
+            dir.listFiles()?.forEach { file ->
+                runCatching { file.delete() }
+            }
         }
     }
 
