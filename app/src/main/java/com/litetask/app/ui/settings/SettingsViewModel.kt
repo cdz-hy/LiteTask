@@ -386,6 +386,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setDailyAdviceAutoEnabled(enabled: Boolean): Long? {
         preferenceManager.setDailyAdviceAutoEnabled(enabled)
+        if (enabled) {
+            preferenceManager.markDailyAdviceRescheduled()
+        }
         return dailyAdviceScheduler.syncSchedule(forceTomorrow = false, checkCatchUp = false)
     }
 
@@ -400,6 +403,7 @@ class SettingsViewModel @Inject constructor(
     fun setDailyAdviceScheduleTime(hour: Int, minute: Int): Long? {
         preferenceManager.setDailyAdviceScheduleHour(hour)
         preferenceManager.setDailyAdviceScheduleMinute(minute)
+        preferenceManager.markDailyAdviceRescheduled()
         return dailyAdviceScheduler.syncSchedule(forceTomorrow = false, checkCatchUp = false)
     }
 

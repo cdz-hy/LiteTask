@@ -319,6 +319,8 @@
     <string name="notification_channel_urgent_desc">紧急任务的强提醒和声音通知</string>
     <string name="notification_channel_daily_advice_name">每日日程规划建议</string>
     <string name="notification_channel_daily_advice_desc">每日后台定时生成的 AI 日程规划与行动建议通知</string>
+    <string name="notification_channel_daily_advice_progress_name">后台日程分析状态</string>
+    <string name="notification_channel_daily_advice_progress_desc">定时分析日程期间短暂显示的静默进度通知，完成后自动消失</string>
 
     <!-- 权限相关 -->
     <string name="permission_alarm_title">需要精确闹钟权限</string>
