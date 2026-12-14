@@ -37,6 +37,13 @@ class LiteTaskApplication : Application() {
         // 恢复所有待触发的提醒
         // 这是为了应对小米等国产 ROM 在杀后台时清除 AlarmManager 的问题
         restoreReminders()
+
+        // 同步每日定时后台日程规划闹钟（含开机/杀后台后错过窗口内自动补跑）
+        com.litetask.app.reminder.DailyAdviceScheduler.syncFromContext(
+            context = this,
+            forceTomorrow = false,
+            checkCatchUp = true
+        )
         
         // 刷新所有小组件
         refreshWidgets()
